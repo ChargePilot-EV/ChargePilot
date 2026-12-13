@@ -1,5 +1,8 @@
 # ChargePilot – AI-Powered EV Ticket Resolution & Charging Analytics Platform
 
+> **Release `v1.0.0` (Phases A–K Verified)** · Python / Flask · Scikit-learn · SQLite (`WAL`) · Chart.js · Caltech ACN-Data  
+> Quick Links: [Architecture](docs/ARCHITECTURE.md) · [5-Minute Demo Guide](docs/DEMO_GUIDE.md) · [Limitations & Simulation Boundaries](docs/LIMITATIONS.md) · [Changelog](CHANGELOG.md) · [Security Policy](SECURITY.md)
+
 ## 1. Project Overview
 
 **ChargePilot** is an end-to-end EV charging support automation and real-world charging analytics platform built with Python, Flask, Scikit-learn, SQLite, and Chart.js. It combines two tightly scoped pillars:
@@ -266,11 +269,14 @@ Open `http://127.0.0.1:5000` in your browser (`/` for public Driver Intake, `/lo
 
 ### Project Documentation & Status
 - **Project Status:** Feature-complete through **Phase K** (`71/71` pytest tests passing; `31/31` Playwright headless Edge browser QA checks passing). Ready for academic milestone evaluation and local/portfolio demonstration; see [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for production-readiness prerequisites.
-- **Release History:** [CHANGELOG.md](CHANGELOG.md)
+- **Release History (Phases G–K):** [CHANGELOG.md](CHANGELOG.md) — Waitress/Gunicorn WSGI & health probes (`fb1a634`), SQLite WAL & production `SECRET_KEY` guard (`517bb30`), UI polish & model caching (`77ca661`), Dual-Model ML & uncertainty guard (`74079a6`), and Explainable Charging Optimization (`93086de`).
 - **Architecture Deep Dive:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **5–7 Minute Demo Script:** [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
 - **Simulation Boundaries & Limitations:** [docs/LIMITATIONS.md](docs/LIMITATIONS.md)
 - **Security Policy:** [SECURITY.md](SECURITY.md)
+
+### Team & Mentorship Acknowledgement
+ChargePilot was developed as a B.Tech Computer Science & Engineering academic project by a **five-member student team** under the guidance of **one faculty/project mentor**. This public repository preserves the complete codebase and documentation for academic evaluation and portfolio presentation.
 
 ### Future Improvements
 - Integrate live OCPP 1.6/2.0.1 CSMS WebSocket backends and payment gateway webhooks behind the existing diagnostic interface.
