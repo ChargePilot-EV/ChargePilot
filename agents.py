@@ -221,6 +221,7 @@ class EscalationAgent:
         validation: Dict[str, Any],
         priority: str,
         issue_description: str,
+        classification: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         reasons: List[str] = []
         evidence_sufficient = bool(diagnostic_result.get("evidence_sufficient"))
@@ -237,6 +238,12 @@ class EscalationAgent:
             reasons.append(
                 f"Combined confidence ({combined_conf:.2f}) is below threshold ({self.threshold:.2f})."
             )
+
+        if classification and classification.get("human_review_required"):
+            r_reason = classification.get("routing_reason") or (
+                "Low or ambiguous ML classification confidence; human review required."
+            )
+            reasons.append(r_reason)
 
         if ocpp_error == "groundfailure" or any(
             kw in text_lower for kw in ("sparks", "smoke", "burning", "shock")
@@ -368,7 +375,9 @@ class ChargePilotOrchestrator:
             actor="TicketClassifier",
             details=(
                 f"Classified as '{classification['category']}' "
-                f"(confidence: {classification['confidence']:.2f})."
+                f"(heuristic confidence: {classification['confidence']:.2f}, "
+                f"band: {classification.get('confidence_band', 'Unknown')}, "
+                f"human_review: {classification.get('human_review_required', False)})."
             ),
             metadata=classification,
             db_path=self.db_path,
@@ -474,6 +483,7 @@ class ChargePilotOrchestrator:
             validation=validation,
             priority=priority_info["priority"],
             issue_description=ticket["issue_description"],
+            classification=classification,
         )
         agent_trace.append(
             {
@@ -532,7 +542,26 @@ class ChargePilotOrchestrator:
         )
 
         has_pending_approval = any(a["requires_approval"] for a in actions)
-        if escalation["escalated"]:
+        # If pending operator approvals already exist and only ML confidence triggered human review
+        # (with sufficient diagnostics and combined confidence), preserve 'Pending Approval' status.
+        core_escalation = (
+            (not diagnostic_result.get("evidence_sufficient"))
+            or float(validation.get("combined_confidence", 0.0)) < self.escalation_agent.threshold
+            or (diagnostic_result.get("ocpp_error_code") or "").lower() == "groundfailure"
+            or any(kw in (ticket["issue_description"] or "").lower() for kw in ("sparks", "smoke", "burning", "shock"))
+        )
+
+        if has_pending_approval and not core_escalation:
+            final_status = "Pending Approval"
+            if classification.get("human_review_required"):
+                log_audit_event(
+                    ticket_id=ticket_id,
+                    event_type="HUMAN_REVIEW_ROUTED",
+                    actor="EscalationAgent",
+                    details=classification.get("routing_reason") or "Routed for human review alongside pending approvals.",
+                    db_path=self.db_path,
+                )
+        elif escalation["escalated"]:
             final_status = "Escalated"
             log_audit_event(
                 ticket_id=ticket_id,
@@ -546,6 +575,8 @@ class ChargePilotOrchestrator:
         else:
             final_status = "In Review"
 
+        is_escalated_flag = bool(escalation["escalated"]) and not (has_pending_approval and not core_escalation)
+
         update_ticket_analysis(
             ticket_id=ticket_id,
             category=classification["category"],
@@ -557,8 +588,8 @@ class ChargePilotOrchestrator:
             diagnosis_confidence=validation["diagnosis_confidence"],
             retrieval_similarity=validation["retrieval_similarity"],
             resolution_completeness=validation["resolution_completeness"],
-            escalated=escalation["escalated"],
-            escalation_reason=escalation["escalation_reason"],
+            escalated=is_escalated_flag,
+            escalation_reason=escalation["escalation_reason"] if is_escalated_flag else "",
             db_path=self.db_path,
         )
 

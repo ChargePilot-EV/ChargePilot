@@ -274,6 +274,7 @@ Open `http://127.0.0.1:5000` in your browser (`/` for public Driver Intake, `/lo
 - **Release History (Phases G–K):** [CHANGELOG.md](CHANGELOG.md) — Waitress/Gunicorn WSGI & health probes (`fb1a634`), SQLite WAL & production `SECRET_KEY` guard (`517bb30`), UI polish & model caching (`77ca661`), Dual-Model ML & uncertainty guard (`74079a6`), and Explainable Charging Optimization (`93086de`).
 - **Architecture Deep Dive:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **5–7 Minute Demo Script:** [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
+- **Calibration & Confidence Routing Report:** [docs/CALIBRATION_REPORT.md](docs/CALIBRATION_REPORT.md)
 - **Simulation Boundaries & Limitations:** [docs/LIMITATIONS.md](docs/LIMITATIONS.md)
 - **Security Policy:** [SECURITY.md](SECURITY.md)
 

@@ -38,8 +38,26 @@
           <div class="col-md-4"><span class="text-secondary">Charger ID:</span> <span class="cp-mono text-info">{{ ticket.charger_id }}</span></div>
           <div class="col-md-4"><span class="text-secondary">Session ID:</span> <span class="cp-mono text-info">{{ ticket.session_id }}</span></div>
           <div class="col-md-4"><span class="text-secondary">Payment TX:</span> <span class="cp-mono text-info">{{ ticket.payment_tx_id }}</span></div>
-          <div class="col-md-6"><span class="text-secondary">ML Category:</span> <strong>{{ ticket.category }}</strong> ({{ "%.0f"|format((ticket.classification_confidence or 0) * 100) }}% conf)</div>
-          <div class="col-md-6"><span class="text-secondary">Priority Reason:</span> {{ ticket.priority_reason }}</div>
+          <div class="col-md-6">
+            <span class="text-secondary">ML Category:</span>
+            <strong>{{ ticket.category }}</strong>
+            ({{ "%.0f"|format((ticket.classification_confidence or 0) * 100) }}% heuristic conf)
+            {% if classification_routing %}
+            <span class="badge {% if classification_routing.confidence_band == 'High' %}badge-status-resolved{% elif classification_routing.confidence_band == 'Medium' %}badge-p3{% else %}badge-p2{% endif %} ms-1">
+              {{ classification_routing.confidence_band }} Confidence
+            </span>
+            {% endif %}
+          </div>
+          <div class="col-md-6"><span class="text-secondary">Priority Reason (Severity Rules):</span> {{ ticket.priority_reason }}</div>
+          {% if classification_routing %}
+          <div class="col-12 mt-1">
+            <span class="text-secondary">Confidence Routing:</span>
+            <span class="{% if classification_routing.human_review_required %}text-warning{% else %}text-light{% endif %}">
+              {{ classification_routing.routing_reason }}
+            </span>
+            <span class="text-secondary"> (Heuristic confidence is distinct from P1-P4 severity and is not a calibrated probability.)</span>
+          </div>
+          {% endif %}
         </div>
       </div>
     </div>

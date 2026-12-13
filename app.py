@@ -35,6 +35,7 @@ from action_engine import process_operator_decision
 from agents import ChargePilotOrchestrator
 from audit import log_audit_event
 from charging_optimizer import clear_optimizer_cache, recommend_charging_plan
+from classifier import classify_confidence_band
 from cache_backend import ping_redis
 from auth import (
     VALID_ROLES,
@@ -664,7 +665,27 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         if not ticket:
             flash(f"Ticket {ticket_id} not found.", "warning")
             return redirect(url_for("ticket_history"))
-        return render_template("ticket_detail.html", ticket=ticket)
+
+        routing_info = None
+        for ev in ticket.get("audit_logs") or []:
+            if ev.get("event_type") == "TICKET_CLASSIFIED":
+                meta = ev.get("metadata") or {}
+                if "confidence_band" in meta and "routing_reason" in meta:
+                    routing_info = {
+                        "confidence_band": meta["confidence_band"],
+                        "human_review_required": bool(meta.get("human_review_required")),
+                        "routing_reason": meta["routing_reason"],
+                        "confidence_margin": meta.get("confidence_margin"),
+                    }
+                    break
+        if routing_info is None:
+            routing_info = classify_confidence_band(ticket.get("classification_confidence"))
+
+        return render_template(
+            "ticket_detail.html",
+            ticket=ticket,
+            classification_routing=routing_info,
+        )
 
     @app.route("/actions/<int:action_id>/decision", methods=["POST"])
     @roles_required("Admin", "Operator")

@@ -2,7 +2,15 @@
 
 All notable releases of **ChargePilot – AI-Powered EV Ticket Resolution & Charging Analytics Platform** are documented below.
 
-## [Phase M] – Pending Commit
+## [Phase N] – Pending Commit
+### Added / Updated
+- `classifier.py`, `config.py`: Added configurable `High` (`>= 0.55`), `Medium` (`0.35–0.55`), and `Low` (`< 0.35` or margin `< 0.08`) confidence bands (`classify_confidence_band`), explicit `confidence_is_calibrated = False`, and leakage-free multiclass calibration diagnostics (`multiclass_brier_score = 0.5181`, `log_loss = 1.1636`, `expected_calibration_error = 0.5671`, 5-bin reliability diagram, per-class calibration, and 95% Wilson CI `[0.8615, 0.9381]`).
+- `agents.py`: Updated `EscalationAgent` and `ChargePilotOrchestrator` to route `Low`/ambiguous ML predictions to human review while preserving deterministic P1–P4 severity rules.
+- `app.py`, `templates/ticket_detail.html`: Displayed ML confidence band, routing reason, and heuristic-vs-severity distinction on ticket investigation pages.
+- `docs/CALIBRATION_REPORT.md`: Added reliability diagram, per-class diagnostics, and confidence-routing documentation.
+- `tests/test_phase_n_routing.py`: Added 3 regression tests for confidence thresholds, invalid inputs, multiclass calibration, and human-review routing.
+
+## [Phase M] – `a3f0261`
 ### Added / Updated
 - `evaluate_models.py`: Reproducible evaluation runner reporting stratified CV accuracy, train-vs-CV overfitting gap, top-1 Brier score, Expected Calibration Error (ECE), and kWh model metrics.
 - `classifier.py`: Added `train_accuracy`, `overfitting_gap`, `oof_mean_confidence`, `top1_brier_score`, and `expected_calibration_error` to `evaluate_classifier()` and `compare_classifier_models()`, preserving `LogisticRegression(C=2.5)` (`0.9067` CV accuracy, `0.9069` Macro F1).

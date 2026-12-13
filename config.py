@@ -35,6 +35,15 @@ class Config:
     ESCALATION_CONFIDENCE_THRESHOLD = float(
         os.getenv("ESCALATION_CONFIDENCE_THRESHOLD", "0.55")
     )
+    CLASSIFIER_HIGH_CONFIDENCE_THRESHOLD = float(
+        os.getenv("CLASSIFIER_HIGH_CONFIDENCE_THRESHOLD", "0.55")
+    )
+    CLASSIFIER_MEDIUM_CONFIDENCE_THRESHOLD = float(
+        os.getenv("CLASSIFIER_MEDIUM_CONFIDENCE_THRESHOLD", "0.35")
+    )
+    CLASSIFIER_MARGIN_THRESHOLD = float(
+        os.getenv("CLASSIFIER_MARGIN_THRESHOLD", "0.08")
+    )
     PORT = int(os.getenv("PORT", "5000"))
     DEBUG = os.getenv("FLASK_DEBUG", "0") == "1"
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(50 * 1024 * 1024)))
