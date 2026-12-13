@@ -27,16 +27,16 @@ EV charging networks face two operational bottlenecks:
 - **Deterministic Priority Triage (`severity.py`):** Assigns `P1`–`P4` with safety/mismatch triggers and an insufficient-evidence guard.
 - **Simulated Multi-Source Diagnostics (`diagnostics.py`):** Cross-checks simulated OCPP 1.6 logs, session telemetry, and payment records.
 - **SOP Retrieval (`retrieval.py`):** TF-IDF + cosine similarity search across 11 EV charging SOPs.
-- **5-Agent Orchestration (`agents.py`):** Sequential `DiagnosisAgent` → `RetrievalAgent` → `ResolutionAgent` → `ValidationAgent` → `EscalationAgent` pipeline with heuristic confidence gating.
+- **5-Agent Orchestration & Advisory Optimizer (`agents.py`, `charging_optimizer.py`):** Sequential `DiagnosisAgent` → `RetrievalAgent` → `ResolutionAgent` → `ValidationAgent` → `EscalationAgent` pipeline with heuristic confidence gating, plus an advisory `OptimizationAgent` that logs charging recommendations without executing physical/financial actions.
 - **Human-in-the-Loop Action Engine (`action_engine.py`, `audit.py`):** Requires explicit operator approval for simulated refunds and remote OCPP resets; logs every event in `audit_logs`.
 - **Caltech ACN-Data Ingestion & Analytics (`acn_ingestion.py`, `acn_analytics.py`, `acn_idle_analytics.py`):** Bulk JSON/CSV import, strict validation, timezone-aware peak hours, deep idle-time ratios, station rankings, and 1.5× IQR anomaly detection.
-- **Start-of-Session Energy Predictor (`acn_ml.py`):** Chronological 80/20 ML regression pipeline comparing 4 algorithms with `user_id` ablation and an interactive `/acn/predict-kwh` endpoint.
+- **Start-of-Session Energy Predictor (`acn_ml.py`):** Chronological 80/20 + user-grouped ML regression pipeline comparing 6 algorithms (`DummyRegressor`, `LinearRegression`, `RandomForestRegressor`, `ExtraTreesRegressor`, `GradientBoostingRegressor`, `HistGradientBoostingRegressor`), routing known returning users vs. unseen users to separate model paths via `/acn/predict-kwh`.
 
 ---
 
 ## 4. Technology Stack
 
-- **Backend:** Python 3.10+, Flask 3.1.0, python-dotenv 1.0.1
+- **Backend:** Python 3.10+, Flask 3.1.0, Flask-WTF 1.3.0, Waitress 3.0.2, Redis 8.1.0 (optional client), python-dotenv 1.0.1
 - **Machine Learning & NLP:** Scikit-learn 1.6.1, Joblib 1.4.2
 - **Database:** SQLite (`sqlite3`, parameterized queries, `PRAGMA foreign_keys = ON`)
 - **Frontend:** HTML5, CSS3, JavaScript, Bootstrap 5.3, Chart.js 4.4
@@ -49,10 +49,11 @@ EV charging networks face two operational bottlenecks:
 ```text
 Driver Intake (/) ──► Ticket Classifier (TF-IDF + LogReg) ──► Simulated Diagnostics (OCPP / Session / Payment)
                                                                       │
-Operator Dashboard (/dashboard) ◄── Action Engine & Audit Logs ◄── 5-Agent Orchestrator (agents.py)
+Operator Dashboard (/dashboard) ◄── Action Engine & Audit Logs ◄── 5-Agent Orchestrator + OptimizationAgent (agents.py)
         │
         ├──► Phase 1: Real-World ACN-Data Analytics (acn_ingestion.py -> acn_analytics.py)
-        └──► Phase 2: Idle-Time Analytics (acn_idle_analytics.py) & kWh Predictor (acn_ml.py)
+        ├──► Phase 2: Idle-Time Analytics (acn_idle_analytics.py) & Dual-Model kWh Predictor (acn_ml.py)
+        └──► Phase K: Intelligent Charging Optimization (charging_optimizer.py)
 ```
 
 ---
@@ -104,17 +105,20 @@ When real ACN-Data (`is_synthetic_sample = 0`) is present, `acn_analytics.py` ex
 
 ---
 
-## 11. Model Evaluation Results (Chronological 80/20 Holdout)
+## 11. Model Evaluation Results (Chronological 80/20 & User-Grouped Holdout)
 
-| Algorithm | `user_id` Included | MAE (kWh) | RMSE (kWh) | R² |
-| :--- | :--- | :---: | :---: | :---: |
-| **LinearRegression (Selected)** | **Yes** | **3.3034** | **5.5854** | **0.5930** |
-| GradientBoostingRegressor | Yes | 4.2834 | 6.3534 | 0.4734 |
-| RandomForestRegressor | Yes | 4.5359 | 6.8369 | 0.3902 |
-| DummyRegressor | Yes | 6.4354 | 8.8068 | -0.0117 |
-| GradientBoostingRegressor (No `user_id`) | No | 6.2949 | 8.7289 | 0.0061 |
+ChargePilot separates **returning-user prediction** from **generalization prediction** (without `user_id` memorization):
 
-Including `user_id` reduced holdout MAE by `2.9915 kWh`, though `177` of `2,540` test sessions were from unseen users where the model falls back to station and temporal weights.
+| Model Tier / Split | Algorithm | `user_id` Included | MAE (kWh) | RMSE (kWh) | R² |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **Returning-User (Chronological, 2,540)** | **LinearRegression** | **Yes** | **3.3033** | **5.5854** | **0.5930** |
+| Returning-User (Known Users, 2,363) | LinearRegression | Yes | 3.0776 | 5.4256 | 0.6331 |
+| **Generalization (Chronological, 2,540)** | **ExtraTreesRegressor** | **No** | **6.2160** | **8.6528** | **0.0233** |
+| Generalization (Unseen Users, 177) | ExtraTreesRegressor | No | 4.5720 | 6.2604 | -0.3700 |
+| Generalization (User-Grouped, 2,328) | GradientBoostingRegressor | No | 6.2118 | 9.8472 | -0.0861 |
+| Baseline (Chronological, 2,540) | DummyRegressor | No | 6.4354 | 8.8068 | -0.0117 |
+
+Including `user_id` reduced chronological holdout MAE by `2.9127 kWh` (`3.3033` vs `6.2160`), but unseen-user generalization remains limited (`R² = -0.3700` on 177 unseen chronological users; `R² = -0.0861` on user-grouped split) because plug-in metadata lacks vehicle SoC and requested energy.
 
 ---
 
@@ -168,10 +172,11 @@ PORT=5000
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
+.\.venv\Scripts\flask.exe --app app create-admin
 python app.py
 ```
 
-Open `http://127.0.0.1:5000` in your browser (`/` for Driver Intake, `/tickets` for Ticket History, `/dashboard` for Operator Dashboard & ACN Analytics).
+Open `http://127.0.0.1:5000` in your browser (`/` for public Driver Intake, `/login` for Operator Sign-In, `/tickets` for Ticket History, `/dashboard` for Operator Dashboard, ACN Analytics & Charging Optimization). For production-style Windows serving, use Waitress (`.\.venv\Scripts\waitress-serve.exe --host=127.0.0.1 --port=5000 --threads=4 wsgi:application`).
 
 ---
 
@@ -258,6 +263,14 @@ Open `http://127.0.0.1:5000` in your browser (`/` for Driver Intake, `/tickets` 
 - **Simulated Support Integrations:** OCPP 1.6 logs, session telemetry, payment records, refunds, remote resets, and live charger availability are simulated locally or omitted (`live_availability_verified = False`).
 - **In-Memory Rate Limiter & Analytics Cache:** Both the login rate limiter and Phase 1/2/K caches are process-local by default (configure `REDIS_URL` for multi-worker shared state).
 - **ML Scope:** `kWhDelivered` predictions are statistical estimates from plug-in metadata (no vehicle SoC, battery capacity, or requested energy) and have weak generalization for unseen users (`R² = -0.3700` on unseen chronological users; `-0.0861` on user-grouped split vs. `0.6331` on known returning users).
+
+### Project Documentation & Status
+- **Project Status:** Feature-complete through **Phase K** (`71/71` pytest tests passing; `31/31` Playwright headless Edge browser QA checks passing). Ready for academic milestone evaluation and local/portfolio demonstration; see [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for production-readiness prerequisites.
+- **Release History:** [CHANGELOG.md](CHANGELOG.md)
+- **Architecture Deep Dive:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **5–7 Minute Demo Script:** [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
+- **Simulation Boundaries & Limitations:** [docs/LIMITATIONS.md](docs/LIMITATIONS.md)
+- **Security Policy:** [SECURITY.md](SECURITY.md)
 
 ### Future Improvements
 - Integrate live OCPP 1.6/2.0.1 CSMS WebSocket backends and payment gateway webhooks behind the existing diagnostic interface.

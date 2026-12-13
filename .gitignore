@@ -11,8 +11,14 @@ __pycache__/
 
 # Instance & local database
 instance/*.db
+instance/*.db-wal
+instance/*.db-shm
 instance/*.sqlite3
+instance/*.sqlite3-wal
+instance/*.sqlite3-shm
 *.db
+*.db-wal
+*.db-shm
 
 # Environment variables & logs
 .env

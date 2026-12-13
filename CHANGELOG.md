@@ -1,0 +1,43 @@
+# Changelog
+
+All notable releases of **ChargePilot – AI-Powered EV Ticket Resolution & Charging Analytics Platform** are documented below.
+
+## [Phase K] – `93086de`
+### Added
+- `charging_optimizer.py`: Explainable, deterministic EV charging station & time-window optimization engine using historical Caltech ACN-Data (`is_synthetic_sample = 0`), idle-congestion ratios, active efficiency, and `predict_session_kwh()`.
+- Configurable scoring weights (`utilization`, `congestion`, `demand`, `efficiency`, `tariff`, `data_confidence`) with explicit `7.2 kW` Level-2 AC duration assumptions, optional user-configured tariff (`estimated_cost = None` when unconfigured), and `live_availability_verified = False`.
+- `OptimizationAgent` in `agents.py`: Advisory-only service integrated into `ChargePilotOrchestrator.process_ticket()` logging `OPTIMIZATION_RECOMMENDED` in `audit_logs` without auto-executing physical or financial actions.
+- `/api/optimize-charging` (`GET`/`POST`, `@login_required`, CSRF-protected) in `app.py` and the **Intelligent Charging Optimization** section in `templates/dashboard.html`.
+- `tests/test_phase_k_optimizer.py`: 4 regression tests for scoring, determinism, fallbacks, validation, agent audit logging, RBAC, and CSRF.
+
+### Evaluated (Preserved)
+- Evaluated expanded session-start ML features (`hour_sin`, `hour_cos`, `space_id`, `site_id`, lagged `prior_station_avg_kwh`). Because user-grouped unseen-user R² degraded (`-0.1055` ExtraTrees / `-0.0923` GradientBoosting vs. `-0.0819` DummyRegressor), the Phase J dual-model was preserved.
+
+## [Phase J] – `74079a6`
+### Changed
+- `acn_ml.py`: Separated the leakage-free `generalization_pipeline` (`ExtraTreesRegressor`, `include_user_id=False`, chronological `R² = 0.0233`, unseen-user `MAE = 4.5720`, `R² = -0.3700`) from `returning_user_pipeline` (`LinearRegression`, `include_user_id=True`, `MAE = 3.3033`, `R² = 0.5930`) and added `ExtraTreesRegressor` + `HistGradientBoostingRegressor` + user-grouped split evaluation.
+- `classifier.py` & `severity.py`: Added `compare_classifier_models()`, `confidence_margin`, `is_uncertain`, and `uncertainty_note`, and raised the low-confidence `P3` severity guard to `< 0.35`.
+- `templates/dashboard.html`: Updated Energy Predictor UI to display `Returning-User Model` vs. `Generalization Model` badges and limited-generalization notices.
+- `tests/test_phase_j_ml.py`: Added 3 regression tests for dual-model routing and classifier uncertainty.
+
+## [Phase I] – `77ca661`
+### Changed
+- `templates/confirmation.html`: Hid operator-only links from unauthenticated drivers while preserving authenticated operator navigation.
+- `app.py` & `templates/dashboard.html`: Added `24h`/`48h`/`7d` date filters and CSV export parity to the dashboard ticket queue, added known ACN station ID `<datalist>` autocomplete, added process-local kWh model caching, and added an inline SVG favicon.
+- `tests/test_phase_i_polish.py`: Added 3 regression tests.
+
+## [Phase H] – `517bb30`
+### Changed
+- `app.py` & `config.py`: Enforced strict `SECRET_KEY` validation when `FLASK_ENV=production` or `PRODUCTION_STRICT=1`.
+- `database.py`: Enabled SQLite `WAL` journal mode and `busy_timeout = 30000` for concurrent reliability.
+- `cache_backend.py`: Verified Redis 6.x/7+ compatibility with safe in-memory fallback.
+- `tests/test_phase_h_release.py`: Added Waitress concurrency and SQLite WAL backup/restore tests.
+
+## [Phase G] – `fb1a634`
+### Added
+- `wsgi.py` & `Procfile`: Production Waitress (`windows`) and Gunicorn (`linux`) WSGI packaging.
+- `/healthz` and `/readyz` liveness/readiness probes.
+- Per-request CSP nonces (`csp_nonce`), optional HSTS (`HSTS_ENABLED`), and configurable `ProxyFix` (`TRUST_PROXY_COUNT`).
+- `cache_backend.py`: Optional Redis-backed login rate limiting and analytics caching with automatic in-memory fallback.
+- `integrations/interfaces.py`: `OCPPConnector`, `SessionTelemetryProvider`, `PaymentGatewayProvider`, and `ActionExecutor` `Protocol`s wrapping simulated adapters.
+- `tests/test_phase_g_production.py`: Added 4 production-readiness tests.
