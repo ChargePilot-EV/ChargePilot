@@ -195,3 +195,18 @@ def test_nonexistent_ticket_status_security_headers_and_sqli_xss(tmp_path):
     # Operator listing never exposes password_hash
     ops = list_operators(db_path=db_path)
     assert ops and "password_hash" not in ops[0]
+
+
+def test_error_handlers_404_and_json_api_format(tmp_path):
+    clear_rate_limit_state()
+    app, _ = _setup_app(tmp_path)
+    client = app.test_client()
+
+    html_404 = client.get("/nonexistent-route-xyz")
+    assert html_404.status_code == 404
+    assert "404 Not Found" in html_404.get_data(as_text=True)
+
+    api_404 = client.get("/api/nonexistent-endpoint")
+    assert api_404.status_code == 404
+    assert api_404.get_json() == {"error": "Resource not found."}
+

@@ -104,6 +104,10 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     )
 
     if not app.config.get("TESTING", False):
+        if app.config.get("SECRET_KEY") == "chargepilot-dev-secret-change-in-production":
+            app.logger.warning(
+                "ChargePilot is using the default development SECRET_KEY. Set SECRET_KEY in .env before production use."
+            )
         _seed_initial_tickets_if_empty(db_path, orchestrator)
 
     @app.before_request
@@ -162,6 +166,34 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             error_title="403 Forbidden",
             error_message="Your role does not permit this operation.",
         ), 403
+
+    @app.errorhandler(404)
+    def _handle_not_found(_exc):
+        if (
+            request.path.startswith("/api/")
+            or request.path == "/acn/predict-kwh"
+            or request.is_json
+        ):
+            return jsonify({"error": "Resource not found."}), 404
+        return render_template(
+            "403.html",
+            error_title="404 Not Found",
+            error_message="The requested page or resource could not be found.",
+        ), 404
+
+    @app.errorhandler(500)
+    def _handle_internal_error(_exc):
+        if (
+            request.path.startswith("/api/")
+            or request.path == "/acn/predict-kwh"
+            or request.is_json
+        ):
+            return jsonify({"error": "An internal server error occurred."}), 500
+        return render_template(
+            "403.html",
+            error_title="500 Internal Server Error",
+            error_message="An unexpected error occurred. Please contact an administrator.",
+        ), 500
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
