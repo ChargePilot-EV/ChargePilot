@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}{{ ticket.ticket_id }} – Ticket Investigation – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start mb-3 gap-2">
+  <div>
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <h1 class="cp-page-title mb-0 cp-mono">{{ ticket.ticket_id }}</h1>
+      <span class="badge badge-{{ (ticket.priority or 'p4')|lower }}">{{ ticket.priority }}</span>
+      <span class="badge {% if ticket.status == 'Escalated' %}badge-status-escalated{% elif ticket.status == 'Pending Approval' %}badge-status-pending{% elif ticket.status in ('Resolved', 'Closed') %}badge-status-resolved{% else %}badge-status-open{% endif %}">
+        {{ ticket.status }}
+      </span>
+    </div>
+    <p class="cp-page-subtitle mb-0">
+      Submitted by <strong>{{ ticket.driver_name }}</strong> ({{ ticket.email }}) · {{ ticket.created_at }}
+    </p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('ticket_history') }}" class="btn btn-cp-outline btn-sm">All Tickets</a>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-cp-outline btn-sm">Operator Dashboard</a>
+  </div>
+</div>
+
+{% if ticket.escalated %}
+<div class="alert alert-danger py-2 px-3 small mb-4">
+  <strong>Human Escalation Active:</strong> {{ ticket.escalation_reason }}
+</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <!-- Issue & Classification -->
+    <div class="cp-card mb-4">
+      <div class="cp-card-header">Driver Report &amp; NLP Triage</div>
+      <div class="cp-card-body">
+        <p class="mb-3">{{ ticket.issue_description }}</p>
+        <div class="row g-2 small">
+          <div class="col-md-4"><span class="text-secondary">Charger ID:</span> <span class="cp-mono text-info">{{ ticket.charger_id }}</span></div>
+          <div class="col-md-4"><span class="text-secondary">Session ID:</span> <span class="cp-mono text-info">{{ ticket.session_id }}</span></div>
+          <div class="col-md-4"><span class="text-secondary">Payment TX:</span> <span class="cp-mono text-info">{{ ticket.payment_tx_id }}</span></div>
+          <div class="col-md-6"><span class="text-secondary">ML Category:</span> <strong>{{ ticket.category }}</strong> ({{ "%.0f"|format((ticket.classification_confidence or 0) * 100) }}% conf)</div>
+          <div class="col-md-6"><span class="text-secondary">Priority Reason:</span> {{ ticket.priority_reason }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multi-source Diagnostics -->
+    {% if ticket.diagnostic %}
+    <div class="cp-card mb-4">
+      <div class="cp-card-header d-flex justify-content-between align-items-center">
+        <span>Multi-Source Diagnostic Engine</span>
+        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 fw-normal">Simulated Sources</span>
+      </div>
+      <div class="cp-card-body">
+        <div class="cp-sim-banner mb-3">{{ ticket.diagnostic.findings_summary }}</div>
+        <div class="row g-3 small">
+          <div class="col-md-4">
+            <div class="p-2 rounded border border-secondary border-opacity-25">
+              <div class="text-secondary mb-1">1. OCPP 1.6 Logs</div>
+              <div>Status: <strong>{{ ticket.diagnostic.ocpp_status }}</strong></div>
+              <div>Error: <span class="cp-mono">{{ ticket.diagnostic.ocpp_error_code }}</span></div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="p-2 rounded border border-secondary border-opacity-25">
+              <div class="text-secondary mb-1">2. Session Telemetry</div>
+              <div>Status: <strong>{{ ticket.diagnostic.session_status }}</strong></div>
+              <div>Energy: <span class="cp-mono">{{ ticket.diagnostic.energy_delivered_kwh if ticket.diagnostic.energy_delivered_kwh is not none else 'N/A' }} kWh</span></div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="p-2 rounded border border-secondary border-opacity-25">
+              <div class="text-secondary mb-1">3. Payment Record</div>
+              <div>Status: <strong>{{ ticket.diagnostic.payment_status }}</strong></div>
+              <div>Amount: <span class="cp-mono">{{ 'INR %.2f'|format(ticket.diagnostic.payment_amount_inr) if ticket.diagnostic.payment_amount_inr is not none else 'N/A' }}</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Resolution & Knowledge Base -->
+    {% if ticket.resolution %}
+    <div class="cp-card mb-4">
+      <div class="cp-card-header">Resolution Recommendation &amp; EV Knowledge Retrieval</div>
+      <div class="cp-card-body">
+        <div class="mb-3">
+          <div class="small text-secondary text-uppercase">Probable Root Cause</div>
+          <div class="fw-semibold text-info">{{ ticket.resolution.root_cause }}</div>
+          <div class="small text-secondary mt-1">{{ ticket.resolution.diagnosis_explanation }}</div>
+        </div>
+
+        <div class="mb-3">
+          <div class="small text-secondary text-uppercase mb-1">Recommended Next Steps</div>
+          <ol class="small mb-0 ps-3">
+            {% for step in ticket.resolution.recommended_steps %}
+              <li class="mb-1">{{ step }}</li>
+            {% endfor %}
+          </ol>
+        </div>
+
+        <div class="mb-3">
+          <div class="small text-secondary text-uppercase mb-1">Driver-Facing Instructions</div>
+          <div class="p-2 rounded border border-secondary border-opacity-25 small">
+            {{ ticket.resolution.driver_instructions }}
+          </div>
+        </div>
+
+        <div>
+          <div class="small text-secondary text-uppercase mb-2">Retrieved EV SOP Articles (TF-IDF Cosine Similarity)</div>
+          <div class="d-grid gap-2">
+            {% for art in ticket.resolution.retrieved_articles %}
+            <div class="p-2 rounded border border-secondary border-opacity-25 small">
+              <div class="d-flex justify-content-between align-items-center">
+                <strong>{{ art.title }}</strong>
+                <span class="cp-mono text-info">Sim: {{ "%.2f"|format(art.similarity) }}</span>
+              </div>
+              <div class="text-secondary">{{ art.id }} · {{ art.source_ref }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-5">
+    <!-- Validation & Confidence -->
+    <div class="cp-card mb-4">
+      <div class="cp-card-header">Validation Confidence Breakdown</div>
+      <div class="cp-card-body">
+        <div class="d-flex justify-content-between align-items-baseline mb-2">
+          <span class="small text-secondary">Combined Heuristic Score</span>
+          <span class="fs-4 fw-bold text-info cp-mono">{{ "%.2f"|format(ticket.combined_confidence or 0) }}</span>
+        </div>
+        <div class="row g-2 small mb-2">
+          <div class="col-4">
+            <div class="text-secondary">Diagnosis (40%)</div>
+            <div class="cp-mono fw-semibold">{{ "%.2f"|format(ticket.diagnosis_confidence or 0) }}</div>
+          </div>
+          <div class="col-4">
+            <div class="text-secondary">Retrieval (40%)</div>
+            <div class="cp-mono fw-semibold">{{ "%.2f"|format(ticket.retrieval_similarity or 0) }}</div>
+          </div>
+          <div class="col-4">
+            <div class="text-secondary">Resolution (20%)</div>
+            <div class="cp-mono fw-semibold">{{ "%.2f"|format(ticket.resolution_completeness or 0) }}</div>
+          </div>
+        </div>
+        {% if ticket.resolution %}
+        <div class="small text-secondary">{{ ticket.resolution.validation_explanation }}</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Simulated Actions & Human Approval -->
+    <div class="cp-card mb-4">
+      <div class="cp-card-header">Action Engine (Human-in-the-Loop Governance)</div>
+      <div class="cp-card-body d-grid gap-3">
+        {% for act in ticket.actions %}
+        <div class="p-3 rounded border border-secondary border-opacity-25">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+            <strong class="small">{{ act.action_label }}</strong>
+            <span class="badge {% if act.approval_status == 'Approved' %}badge-status-resolved{% elif act.approval_status == 'Rejected' %}badge-status-escalated{% elif act.approval_status == 'Pending' %}badge-status-pending{% else %}badge-status-open{% endif %}">
+              {% if act.approval_status == 'Pending' %}Awaiting Approval
+              {% elif act.approval_status == 'Approved' %}Approved (Simulated)
+              {% elif act.approval_status == 'Rejected' %}Rejected (Not Executed)
+              {% elif act.approval_status == 'Not Required' %}Informational (No Approval Required)
+              {% else %}{{ act.approval_status }}{% endif %}
+            </span>
+          </div>
+          <div class="small text-secondary mb-2">{{ act.operator_note }}</div>
+          {% if act.requires_approval and act.approval_status == 'Pending' %}
+          <form method="POST" action="{{ url_for('decide_action', action_id=act.id) }}" class="d-flex gap-2 align-items-center">
+            <input type="text" name="note" class="form-control form-control-sm" placeholder="Operator note (optional)">
+            <button type="submit" name="decision" value="Approve" class="btn btn-sm btn-success">Approve</button>
+            <button type="submit" name="decision" value="Reject" class="btn btn-sm btn-outline-danger">Reject</button>
+          </form>
+          {% elif act.approved_by %}
+          <div class="small text-secondary">Reviewed by: {{ act.approved_by }}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+
+        <form method="POST" action="{{ url_for('change_ticket_status', ticket_id=ticket.ticket_id) }}" class="pt-2 border-top border-secondary border-opacity-25 d-flex gap-2 align-items-center">
+          <select name="status" class="form-select form-select-sm">
+            {% for s in ['In Review', 'Pending Approval', 'Escalated', 'Resolved', 'Closed'] %}
+              <option value="{{ s }}" {% if ticket.status == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-cp-outline btn-sm text-nowrap">Update Status</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 5-Agent Execution Trace -->
+    {% if ticket.resolution and ticket.resolution.agent_trace %}
+    <div class="cp-card mb-4">
+      <div class="cp-card-header">5-Agent Orchestration Trace</div>
+      <div class="cp-card-body">
+        {% for item in ticket.resolution.agent_trace %}
+        <div class="cp-trace-item">
+          <div class="small fw-semibold">{{ item.step }}. {{ item.agent }}</div>
+          <div class="small text-secondary">{{ item.summary }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Audit Trail -->
+    <div class="cp-card">
+      <div class="cp-card-header">Immutable Audit Trail</div>
+      <div class="cp-card-body">
+        <div class="d-grid gap-2 small">
+          {% for log in ticket.audit_logs %}
+          <div class="pb-2 border-bottom border-secondary border-opacity-25">
+            <div class="d-flex justify-content-between">
+              <span class="cp-mono text-info">{{ log.event_type }}</span>
+              <span class="text-secondary">{{ log.created_at }}</span>
+            </div>
+            <div>{{ log.details }}</div>
+            <div class="text-secondary">Actor: {{ log.actor }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

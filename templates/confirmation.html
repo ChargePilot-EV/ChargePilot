@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Ticket Submitted {{ ticket.ticket_id }} – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9">
+    <div class="cp-card">
+      <div class="cp-card-header d-flex justify-content-between align-items-center">
+        <span>Ticket Submitted &amp; Processed</span>
+        <span class="cp-mono text-info fw-bold">{{ ticket.ticket_id }}</span>
+      </div>
+      <div class="cp-card-body">
+        <div class="cp-sim-banner mb-4">
+          Your EV support ticket has been stored in SQLite and analyzed by ChargePilot's ML classifier, simulated multi-source diagnostic engine, and 5-agent workflow.
+        </div>
+
+        <div class="row g-3 mb-4">
+          <div class="col-md-3">
+            <div class="cp-kpi-card">
+              <div class="cp-kpi-label">Ticket ID</div>
+              <div class="cp-mono text-info fw-bold">{{ ticket.ticket_id }}</div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="cp-kpi-card">
+              <div class="cp-kpi-label">Predicted Category</div>
+              <div class="fw-semibold">{{ ticket.category }}</div>
+              <div class="small text-secondary">Conf: {{ "%.0f"|format(ticket.classification_confidence * 100) }}%</div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="cp-kpi-card">
+              <div class="cp-kpi-label">Priority</div>
+              <span class="badge badge-{{ ticket.priority|lower }} px-2 py-1">{{ ticket.priority }}</span>
+              <div class="small text-secondary mt-1">{{ ticket.status }}</div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="cp-kpi-card">
+              <div class="cp-kpi-label">Combined Confidence</div>
+              <div class="fw-bold text-info">{{ "%.2f"|format(ticket.combined_confidence) }}</div>
+              <div class="small text-secondary">Heuristic score</div>
+            </div>
+          </div>
+        </div>
+
+        {% if ticket.diagnostic %}
+        <div class="mb-3">
+          <h6 class="text-uppercase small text-secondary mb-2">Diagnostic Summary (Simulated Sources)</h6>
+          <div class="p-3 rounded border border-secondary border-opacity-25 bg-dark bg-opacity-50 small">
+            {{ ticket.diagnostic.findings_summary }}
+          </div>
+        </div>
+        {% endif %}
+
+        {% if ticket.resolution %}
+        <div class="mb-4">
+          <h6 class="text-uppercase small text-secondary mb-2">Driver Guidance</h6>
+          <div class="p-3 rounded border border-secondary border-opacity-25 bg-dark bg-opacity-50 small">
+            {{ ticket.resolution.driver_instructions }}
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="d-flex flex-wrap gap-2">
+          <a href="{{ url_for('ticket_detail', ticket_id=ticket.ticket_id) }}" class="btn btn-cp-primary">
+            Inspect Full Agent Trace &amp; Actions
+          </a>
+          <a href="{{ url_for('dashboard') }}" class="btn btn-cp-outline">
+            Open Operator Dashboard
+          </a>
+          <a href="{{ url_for('index') }}" class="btn btn-cp-outline">
+            Submit Another Ticket
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

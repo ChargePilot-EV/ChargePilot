@@ -1,0 +1,51 @@
+"""Central configuration for ChargePilot EV Ticket Resolution Agent."""
+
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+class Config:
+    """Application configuration loaded from environment variables with sensible defaults."""
+
+    SECRET_KEY = os.getenv("SECRET_KEY", "chargepilot-dev-secret-change-in-production")
+    DATABASE_PATH = os.path.join(
+        BASE_DIR, os.getenv("DATABASE_PATH", os.path.join("instance", "chargepilot.db"))
+    )
+    MODEL_PATH = os.path.join(
+        BASE_DIR, os.getenv("MODEL_PATH", os.path.join("models", "ticket_classifier.joblib"))
+    )
+    KWH_MODEL_PATH = os.path.join(
+        BASE_DIR, os.getenv("KWH_MODEL_PATH", os.path.join("models", "kwh_predictor.joblib"))
+    )
+    KWH_METRICS_PATH = os.path.join(
+        BASE_DIR, os.getenv("KWH_METRICS_PATH", os.path.join("models", "model_metrics.json"))
+    )
+    TRAINING_DATA_PATH = os.path.join(BASE_DIR, "data", "ev_tickets_training.csv")
+    KB_PATH = os.path.join(BASE_DIR, "data", "ev_knowledge_base.json")
+    OCPP_LOGS_PATH = os.path.join(BASE_DIR, "data", "mock_ocpp_logs.json")
+    SESSIONS_PATH = os.path.join(BASE_DIR, "data", "mock_sessions.json")
+    PAYMENTS_PATH = os.path.join(BASE_DIR, "data", "mock_payments.json")
+    ACN_SAMPLE_PATH = os.path.join(BASE_DIR, "data", "acn_sessions_sample.json")
+
+    ESCALATION_CONFIDENCE_THRESHOLD = float(
+        os.getenv("ESCALATION_CONFIDENCE_THRESHOLD", "0.55")
+    )
+    PORT = int(os.getenv("PORT", "5000"))
+    DEBUG = os.getenv("FLASK_DEBUG", "0") == "1"
+    MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(50 * 1024 * 1024)))
+
+    CATEGORIES = [
+        "Payment Failure",
+        "Charging Session Failure",
+        "Charger Offline",
+        "Connector or Charging Failure",
+        "Slow Charging",
+        "Energy Mismatch",
+        "Refund Request",
+        "Authentication Failure",
+        "General EV Support",
+    ]

@@ -1,0 +1,804 @@
+{% extends "base.html" %}
+{% block title %}Operator Dashboard – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
+  <div>
+    <h1 class="cp-page-title">EV Operations &amp; Triage Dashboard</h1>
+    <p class="cp-page-subtitle mb-0">Live SQLite telemetry, multi-agent escalation queue, and human approval governance.</p>
+  </div>
+  <a href="{{ url_for('index') }}" class="btn btn-cp-primary btn-sm">+ Submit Test Ticket</a>
+</div>
+
+<!-- KPI Row -->
+<div class="row g-3 mb-2">
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cp-kpi-card">
+      <div class="cp-kpi-label">Total Tickets</div>
+      <div class="cp-kpi-value">{{ metrics.total_tickets }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cp-kpi-card">
+      <div class="cp-kpi-label">Open / Pending</div>
+      <div class="cp-kpi-value text-info">{{ metrics.open_tickets }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cp-kpi-card">
+      <div class="cp-kpi-label">Resolved / Closed</div>
+      <div class="cp-kpi-value text-success">{{ metrics.resolved_tickets }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cp-kpi-card">
+      <div class="cp-kpi-label">Escalated</div>
+      <div class="cp-kpi-value text-danger">{{ metrics.escalated_tickets }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cp-kpi-card">
+      <div class="cp-kpi-label">Pending Human Approvals</div>
+      <div class="cp-kpi-value text-warning">{{ metrics.pending_approval_tickets }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="cp-kpi-card">
+      <div class="cp-kpi-label">Critical P1 Tickets</div>
+      <div class="cp-kpi-value text-danger">{{ metrics.p1_tickets }}</div>
+    </div>
+  </div>
+</div>
+<p class="small text-secondary mb-4">
+  KPIs reflect live SQLite ticket states (Open/Pending = Open, In Review, Pending Approval; Escalated = current status Escalated; Pending Approvals = tickets with &ge;1 awaiting action; independent counts may overlap).
+</p>
+
+<!-- Charts Row -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="cp-card h-100">
+      <div class="cp-card-header">Priority Distribution (P1–P4)</div>
+      <div class="cp-card-body" style="height: 260px;">
+        <canvas id="priorityChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="cp-card h-100">
+      <div class="cp-card-header">Ticket Category Distribution</div>
+      <div class="cp-card-body" style="height: 260px;">
+        <canvas id="categoryChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Pending Human Approvals -->
+{% if metrics.pending_approvals %}
+<div class="cp-card mb-4">
+  <div class="cp-card-header d-flex justify-content-between align-items-center">
+    <span>Pending Human Approvals (Simulated Sensitive Actions)</span>
+    <span class="badge badge-status-pending">{{ metrics.pending_approvals|length }} Pending</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table cp-table">
+      <thead>
+        <tr>
+          <th>Ticket</th>
+          <th>Priority</th>
+          <th>Action</th>
+          <th>Decision</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for pa in metrics.pending_approvals %}
+        <tr>
+          <td><a href="{{ url_for('ticket_detail', ticket_id=pa.ticket_id) }}" class="cp-mono text-info text-decoration-none">{{ pa.ticket_id }}</a></td>
+          <td><span class="badge badge-{{ (pa.priority or 'p4')|lower }}">{{ pa.priority }}</span></td>
+          <td class="small">{{ pa.action_label }}</td>
+          <td>
+            <form method="POST" action="{{ url_for('decide_action', action_id=pa.id) }}" class="d-flex gap-2">
+              <button type="submit" name="decision" value="Approve" class="btn btn-sm btn-success">Approve</button>
+              <button type="submit" name="decision" value="Reject" class="btn btn-sm btn-outline-danger">Reject</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- Filterable Ticket Queue -->
+<div class="cp-card mb-4">
+  <div class="cp-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span>Ticket Activity &amp; Resolution Queue</span>
+    <form method="GET" action="{{ url_for('dashboard') }}" class="d-flex flex-wrap gap-2">
+      <input type="text" name="search" class="form-control form-control-sm" style="width: 170px;"
+             value="{{ search_query or '' }}" placeholder="Search ID, driver, charger...">
+      <select name="status" class="form-select form-select-sm" style="width: auto;">
+        {% for s in ['All', 'Open', 'In Review', 'Pending Approval', 'Escalated', 'Resolved', 'Closed'] %}
+          <option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>Status: {{ s }}</option>
+        {% endfor %}
+      </select>
+      <select name="category" class="form-select form-select-sm" style="width: auto;">
+        <option value="All" {% if selected_category == 'All' %}selected{% endif %}>Category: All</option>
+        {% for c in categories %}
+          <option value="{{ c }}" {% if selected_category == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+      <select name="priority" class="form-select form-select-sm" style="width: auto;">
+        {% for p in ['All', 'P1', 'P2', 'P3', 'P4'] %}
+          <option value="{{ p }}" {% if selected_priority == p %}selected{% endif %}>Priority: {{ p }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-cp-primary btn-sm">Filter</button>
+      <a href="{{ url_for('dashboard') }}" class="btn btn-cp-outline btn-sm">Clear</a>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="table cp-table">
+      <thead>
+        <tr>
+          <th>Ticket ID</th>
+          <th>Driver</th>
+          <th>Charger</th>
+          <th>Category</th>
+          <th>Priority</th>
+          <th>Confidence</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets %}
+        <tr>
+          <td class="cp-mono text-info">{{ t.ticket_id }}</td>
+          <td>{{ t.driver_name }}</td>
+          <td class="cp-mono">{{ t.charger_id }}</td>
+          <td>{{ t.category }}</td>
+          <td><span class="badge badge-{{ (t.priority or 'p4')|lower }}">{{ t.priority }}</span></td>
+          <td class="cp-mono">{{ "%.2f"|format(t.combined_confidence or 0) }}</td>
+          <td>
+            <span class="badge {% if t.status == 'Escalated' %}badge-status-escalated{% elif t.status == 'Pending Approval' %}badge-status-pending{% elif t.status in ('Resolved', 'Closed') %}badge-status-resolved{% else %}badge-status-open{% endif %}">
+              {{ t.status }}
+            </span>
+          </td>
+          <td class="text-end">
+            <a href="{{ url_for('ticket_detail', ticket_id=t.ticket_id) }}" class="btn btn-cp-outline btn-sm">Open</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="text-center text-secondary py-4">No tickets match the selected filters.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Recent Audit Activity -->
+<div class="cp-card">
+  <div class="cp-card-header">Recent Audit Log Activity</div>
+  <div class="table-responsive">
+    <table class="table cp-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Ticket</th>
+          <th>Event</th>
+          <th>Actor</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in metrics.recent_audits %}
+        <tr>
+          <td class="small text-secondary">{{ log.created_at }}</td>
+          <td><a href="{{ url_for('ticket_detail', ticket_id=log.ticket_id) }}" class="cp-mono text-info text-decoration-none">{{ log.ticket_id }}</a></td>
+          <td class="cp-mono">{{ log.event_type }}</td>
+          <td class="small">{{ log.actor }}</td>
+          <td class="small">{{ log.details }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- REAL-WORLD CHARGING ANALYTICS | CALTECH ACN-DATA -->
+<section id="acn-analytics" class="mt-5 pt-4 border-top border-secondary border-opacity-25">
+  <div class="d-flex flex-wrap justify-content-between align-items-end mb-3 gap-2">
+    <div>
+      <h2 class="cp-page-title fs-5 mb-1">REAL-WORLD CHARGING ANALYTICS | CALTECH ACN-DATA</h2>
+      <p class="cp-page-subtitle mb-0">
+        Historical EV charging session analytics isolated from simulated OCPP/payment ticket fixtures.
+        Source: <a href="https://ev.caltech.edu/dataset.html" target="_blank" rel="noopener noreferrer" class="text-info text-decoration-none">ev.caltech.edu/dataset.html</a>
+      </p>
+    </div>
+    <div class="d-flex flex-column align-items-end gap-1">
+      <span class="badge {% if acn_analytics.real_session_count > 0 %}badge-status-resolved{% else %}badge-p2{% endif %}">
+        {{ acn_analytics.data_scope | upper }}
+      </span>
+      <span class="small text-secondary cp-mono">
+        Real: {{ acn_analytics.real_session_count }} · Synthetic: {{ acn_analytics.synthetic_session_count }}
+      </span>
+    </div>
+  </div>
+
+  <!-- Dataset Import & Provenance Card -->
+  {% if acn_feedback %}
+  <div class="alert alert-{{ acn_feedback.category }} alert-dismissible fade show py-2 px-3 small mb-3" role="alert">
+    {{ acn_feedback.message }}
+    <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="alert"></button>
+  </div>
+  {% endif %}
+  <div class="cp-card mb-4">
+    <div class="cp-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span>Dataset Provenance &amp; Offline Import (.json / .csv)</span>
+      {% if acn_analytics.latest_import %}
+        <span class="small text-secondary cp-mono">
+          Last Import: {{ acn_analytics.latest_import.imported_at }} ({{ acn_analytics.latest_import.source_file }})
+        </span>
+      {% endif %}
+    </div>
+    <div class="cp-card-body">
+      {% if acn_analytics.latest_import %}
+      <div class="row g-2 small mb-3 pb-3 border-bottom border-secondary border-opacity-25">
+        <div class="col-md-4"><span class="text-secondary">Dataset:</span> <strong>{{ acn_analytics.latest_import.dataset_name }}</strong></div>
+        <div class="col-md-3"><span class="text-secondary">Last Batch Imported:</span> <span class="cp-mono text-info">{{ acn_analytics.latest_import.records_imported }}</span></div>
+        <div class="col-md-2"><span class="text-secondary">Duplicates Skipped:</span> <span class="cp-mono">{{ acn_analytics.latest_import.duplicates_skipped }}</span></div>
+        <div class="col-md-3"><span class="text-secondary">Invalid Rejected:</span> <span class="cp-mono">{{ acn_analytics.latest_import.invalid_skipped }}</span></div>
+      </div>
+      {% endif %}
+
+      <div class="row g-3 align-items-end">
+        <div class="col-lg-8">
+          <form id="acnImportForm" method="POST" action="{{ url_for('import_acn') }}" enctype="multipart/form-data" class="row g-2 align-items-end">
+            <div class="col-md-5">
+              <label for="acn_file" class="form-label">Downloaded ACN-Data File (.json or .csv)</label>
+              <input type="file" class="form-control form-control-sm" id="acn_file" name="acn_file" accept=".json,.csv" required>
+            </div>
+            <div class="col-md-4">
+              <label for="dataset_name" class="form-label">Dataset Label</label>
+              <input type="text" class="form-control form-control-sm" id="dataset_name" name="dataset_name" value="Caltech ACN-Data (Official Export)">
+            </div>
+            <div class="col-md-3 d-grid">
+              <button type="submit" id="acnImportBtn" class="btn btn-cp-primary btn-sm">Import ACN-Data</button>
+            </div>
+          </form>
+        </div>
+        <div class="col-lg-4 d-grid">
+          <form method="POST" action="{{ url_for('import_acn') }}">
+            <input type="hidden" name="use_sample" value="1">
+            <button type="submit" class="btn btn-cp-outline btn-sm w-100">
+              Load Synthetic ACN Sample Fixture
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if acn_analytics.has_data %}
+  <!-- ACN KPIs Row 1: Overview -->
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+      <div class="cp-kpi-card">
+        <div class="cp-kpi-label">Active Scope Sessions</div>
+        <div class="cp-kpi-value">{{ acn_analytics.overview.total_sessions }}</div>
+        <div class="small text-secondary">Stations: {{ acn_analytics.overview.unique_stations }} · Spaces: {{ acn_analytics.overview.unique_spaces }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="cp-kpi-card">
+        <div class="cp-kpi-label">Total Energy Delivered</div>
+        <div class="cp-kpi-value text-info">{{ acn_analytics.overview.total_kwh }} <span class="fs-6 fw-normal text-secondary">kWh</span></div>
+        <div class="small text-secondary">Peak Hour: {{ acn_analytics.peak_hour_analysis.peak_hour.label if acn_analytics.peak_hour_analysis.peak_hour else 'N/A' }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="cp-kpi-card">
+        <div class="cp-kpi-label">Avg / Median Energy</div>
+        <div class="cp-kpi-value">{{ acn_analytics.overview.avg_kwh }} <span class="fs-6 fw-normal text-secondary">/ {{ acn_analytics.overview.median_kwh }} kWh</span></div>
+        <div class="small text-secondary">Per session</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="cp-kpi-card">
+        <div class="cp-kpi-label">Unique Users</div>
+        <div class="cp-kpi-value text-info">{{ acn_analytics.overview.unique_users }}</div>
+        <div class="small text-secondary">Missing User IDs: {{ acn_analytics.overview.missing_user_count }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACN KPIs Row 2: Durations & Idle Time -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="cp-kpi-card">
+        <div class="cp-kpi-label">Avg Connection Duration</div>
+        <div class="cp-kpi-value">{{ acn_analytics.duration_analysis.avg_connection_minutes }} <span class="fs-6 fw-normal text-secondary">min</span></div>
+        <div class="small text-secondary">Median: {{ acn_analytics.duration_analysis.median_connection_minutes }} min</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="cp-kpi-card">
+        <div class="cp-kpi-label">Avg Active Charging</div>
+        <div class="cp-kpi-value text-info">{{ acn_analytics.duration_analysis.avg_active_minutes }} <span class="fs-6 fw-normal text-secondary">min</span></div>
+        <div class="small text-secondary">Median: {{ acn_analytics.duration_analysis.median_active_minutes }} min</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="cp-kpi-card">
+        <div class="cp-kpi-label">Avg Idle Time</div>
+        <div class="cp-kpi-value">{{ acn_analytics.idle_analysis.avg_idle_minutes }} <span class="fs-6 fw-normal text-secondary">min</span></div>
+        <div class="small text-secondary">Median: {{ acn_analytics.idle_analysis.median_idle_minutes }} min (Valid: {{ acn_analytics.idle_analysis.valid_idle_sessions }})</div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="cp-kpi-card">
+        <div class="cp-kpi-label">Long Idle Sessions (&ge;120m)</div>
+        <div class="cp-kpi-value text-warning">{{ acn_analytics.idle_analysis.long_idle_count }}</div>
+        <div class="small text-secondary">Excluded invalid/missing: {{ acn_analytics.idle_analysis.excluded_missing_or_negative }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACN Charts Row 1 -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-5">
+      <div class="cp-card h-100">
+        <div class="cp-card-header">Session Energy Distribution (kWh)</div>
+        <div class="cp-card-body" style="height: 250px;">
+          <canvas id="acnEnergyChart"></canvas>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      <div class="cp-card h-100">
+        <div class="cp-card-header">Daily Charging Activity (kWh Delivered)</div>
+        <div class="cp-card-body" style="height: 250px;">
+          <canvas id="acnActivityChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACN Charts Row 2: Peak Hour & Duration Distribution -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-7">
+      <div class="cp-card h-100">
+        <div class="cp-card-header d-flex justify-content-between align-items-center">
+          <span>Peak-Hour Charging Activity (Local Timezone)</span>
+          <span class="small text-secondary fw-normal">Peak: {{ acn_analytics.peak_hour_analysis.peak_hour.label if acn_analytics.peak_hour_analysis.peak_hour else 'N/A' }}</span>
+        </div>
+        <div class="cp-card-body" style="height: 250px;">
+          <canvas id="acnPeakHourChart"></canvas>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-5">
+      <div class="cp-card h-100">
+        <div class="cp-card-header">Connection vs Active Charging Duration</div>
+        <div class="cp-card-body" style="height: 250px;">
+          <canvas id="acnDurationChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Station-wise Rankings -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-6">
+      <div class="cp-card h-100">
+        <div class="cp-card-header">Top 10 Stations by Total Energy (kWh)</div>
+        <div class="table-responsive">
+          <table class="table cp-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Station ID</th>
+                <th>Sessions</th>
+                <th>Total kWh</th>
+                <th>Avg kWh</th>
+                <th>Avg Min</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for st in acn_analytics.top_stations_by_energy %}
+              <tr>
+                <td class="cp-mono">{{ st.rank_by_energy }}</td>
+                <td class="cp-mono text-info">{{ st.station_id }}</td>
+                <td>{{ st.session_count }}</td>
+                <td class="cp-mono">{{ st.total_kwh }}</td>
+                <td class="cp-mono">{{ st.avg_kwh }}</td>
+                <td class="cp-mono">{{ st.avg_duration_minutes if st.avg_duration_minutes is not none else 'N/A' }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="cp-card h-100">
+        <div class="cp-card-header">Top 10 Stations by Session Volume</div>
+        <div class="table-responsive">
+          <table class="table cp-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Station ID</th>
+                <th>Sessions</th>
+                <th>Total kWh</th>
+                <th>Avg kWh</th>
+                <th>Active Min</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for st in acn_analytics.top_stations_by_volume %}
+              <tr>
+                <td class="cp-mono">{{ st.rank_by_volume }}</td>
+                <td class="cp-mono text-info">{{ st.station_id }}</td>
+                <td>{{ st.session_count }}</td>
+                <td class="cp-mono">{{ st.total_kwh }}</td>
+                <td class="cp-mono">{{ st.avg_kwh }}</td>
+                <td class="cp-mono">{{ st.avg_active_minutes if st.avg_active_minutes is not none else 'N/A' }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Statistical Anomaly Tables (Energy, Duration, Idle Time) -->
+  <div class="cp-card">
+    <div class="cp-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span>Statistical Anomaly Detection (1.5x IQR — Energy, Duration &amp; Idle Time)</span>
+      <span class="small text-secondary fw-normal">Statistical outliers only — NOT confirmed OCPP equipment failures</span>
+    </div>
+    <div class="cp-card-body">
+      <div class="row g-3 mb-3 small">
+        <div class="col-md-4">
+          <div class="p-2 rounded border border-secondary border-opacity-25">
+            <div class="text-secondary">Energy Outliers (kWh)</div>
+            <div class="fw-bold text-info">{{ acn_analytics.anomalies.energy.outlier_count }} flagged</div>
+            <div class="cp-mono text-secondary">Bounds: {{ acn_analytics.anomalies.energy.lower_bound }}–{{ acn_analytics.anomalies.energy.upper_bound }} kWh</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="p-2 rounded border border-secondary border-opacity-25">
+            <div class="text-secondary">Connection Duration Outliers (min)</div>
+            <div class="fw-bold text-info">{{ acn_analytics.anomalies.duration.outlier_count }} flagged</div>
+            <div class="cp-mono text-secondary">Bounds: {{ acn_analytics.anomalies.duration.lower_bound }}–{{ acn_analytics.anomalies.duration.upper_bound }} min</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="p-2 rounded border border-secondary border-opacity-25">
+            <div class="text-secondary">Idle Time Outliers (min)</div>
+            <div class="fw-bold text-info">{{ acn_analytics.anomalies.idle_time.outlier_count }} flagged</div>
+            <div class="cp-mono text-secondary">Bounds: {{ acn_analytics.anomalies.idle_time.lower_bound }}–{{ acn_analytics.anomalies.idle_time.upper_bound }} min</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table cp-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th>Session ID</th>
+              <th>Station</th>
+              <th>Value</th>
+              <th>Classification</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for out in acn_analytics.anomalies.energy.outliers[:5] %}
+            <tr>
+              <td class="small">Energy</td>
+              <td class="cp-mono text-info">{{ out.session_id }}</td>
+              <td class="cp-mono">{{ out.station_id }}</td>
+              <td class="cp-mono">{{ out.value }} kWh</td>
+              <td class="small text-warning">{{ out.anomaly_type }}</td>
+            </tr>
+            {% endfor %}
+            {% for out in acn_analytics.anomalies.duration.outliers[:5] %}
+            <tr>
+              <td class="small">Duration</td>
+              <td class="cp-mono text-info">{{ out.session_id }}</td>
+              <td class="cp-mono">{{ out.station_id }}</td>
+              <td class="cp-mono">{{ out.value }} min</td>
+              <td class="small text-warning">{{ out.anomaly_type }}</td>
+            </tr>
+            {% endfor %}
+            {% for out in acn_analytics.anomalies.idle_time.outliers[:5] %}
+            <tr>
+              <td class="small">Idle Time</td>
+              <td class="cp-mono text-info">{{ out.session_id }}</td>
+              <td class="cp-mono">{{ out.station_id }}</td>
+              <td class="cp-mono">{{ out.value }} min</td>
+              <td class="small text-warning">{{ out.anomaly_type }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE 2: PREDICTIVE ANALYTICS & DEEP IDLE-TIME ANALYSIS -->
+  <div class="mt-5 pt-4 border-top border-secondary border-opacity-25">
+    <h3 class="cp-page-title fs-5 mb-1">PREDICTIVE ANALYTICS &amp; DEEP IDLE-TIME ANALYSIS</h3>
+    <p class="cp-page-subtitle mb-3">
+      Start-of-session <span class="cp-mono">kWhDelivered</span> regression (chronological 80/20 split on real ACN-Data) and post-charge idle congestion analysis.
+    </p>
+
+    {% if kwh_metrics %}
+    <div class="row g-4 mb-4">
+      <div class="col-lg-7">
+        <div class="cp-card h-100">
+          <div class="cp-card-header d-flex justify-content-between align-items-center">
+            <span>ML Model Comparison (Chronological 80/20 Holdout)</span>
+            <span class="badge badge-status-resolved">Best: {{ kwh_metrics.best_model.model }} (MAE {{ kwh_metrics.best_model.mae }} kWh)</span>
+          </div>
+          <div class="cp-card-body pb-2 small text-secondary">
+            Trained on {{ kwh_metrics.train_sessions }} sessions, tested on {{ kwh_metrics.test_sessions }} future sessions.
+            <strong>user_id Ablation:</strong> Including <span class="cp-mono">user_id</span> changed best MAE from {{ kwh_metrics.user_id_ablation.best_without_user_id.mae }} to {{ kwh_metrics.user_id_ablation.best_with_user_id.mae }} kWh
+            ({{ kwh_metrics.unseen_test_user_sessions }} test sessions had unseen users).
+            {% if kwh_metrics.known_user_metrics and kwh_metrics.unseen_user_metrics %}
+            <div class="mt-1">
+              <strong>Generalization Breakdown:</strong>
+              Known Users ({{ kwh_metrics.known_user_metrics.count }}): MAE {{ kwh_metrics.known_user_metrics.mae }} kWh, R&sup2; {{ kwh_metrics.known_user_metrics.r2 }} ·
+              Unseen Users ({{ kwh_metrics.unseen_user_metrics.count }}): MAE {{ kwh_metrics.unseen_user_metrics.mae }} kWh, R&sup2; {{ kwh_metrics.unseen_user_metrics.r2 }}
+              {% if kwh_metrics.user_grouped_split and kwh_metrics.user_grouped_split.r2 is not none %}
+              · User-Grouped Split: MAE {{ kwh_metrics.user_grouped_split.mae }} kWh, R&sup2; {{ kwh_metrics.user_grouped_split.r2 }}
+              {% endif %}
+            </div>
+            {% endif %}
+          </div>
+          <div class="table-responsive">
+            <table class="table cp-table">
+              <thead>
+                <tr>
+                  <th>Algorithm</th>
+                  <th>user_id</th>
+                  <th>MAE (kWh)</th>
+                  <th>RMSE (kWh)</th>
+                  <th>R&sup2;</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for m in kwh_metrics.models_with_user_id %}
+                <tr>
+                  <td class="fw-semibold">{{ m.model }}</td>
+                  <td class="small text-info">Included</td>
+                  <td class="cp-mono">{{ m.mae }}</td>
+                  <td class="cp-mono">{{ m.rmse }}</td>
+                  <td class="cp-mono">{{ m.r2 }}</td>
+                </tr>
+                {% endfor %}
+                {% for m in kwh_metrics.models_without_user_id %}
+                <tr>
+                  <td class="text-secondary">{{ m.model }}</td>
+                  <td class="small text-secondary">Excluded</td>
+                  <td class="cp-mono text-secondary">{{ m.mae }}</td>
+                  <td class="cp-mono text-secondary">{{ m.rmse }}</td>
+                  <td class="cp-mono text-secondary">{{ m.r2 }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-5">
+        <div class="cp-card h-100">
+          <div class="cp-card-header">Interactive Session Energy Predictor</div>
+          <div class="cp-card-body">
+            <form id="kwhPredictForm" class="row g-2">
+              <div class="col-md-4">
+                <label class="form-label">Hour (0–23)</label>
+                <input type="number" class="form-control form-control-sm" id="predHour" value="8" min="0" max="23" required>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Day (0=Mon)</label>
+                <input type="number" class="form-control form-control-sm" id="predDow" value="1" min="0" max="6" required>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Month (1–12)</label>
+                <input type="number" class="form-control form-control-sm" id="predMonth" value="1" min="1" max="12" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Station ID</label>
+                <input type="text" class="form-control form-control-sm cp-mono" id="predStation" value="2-39-139-28" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">User ID (optional)</label>
+                <input type="text" class="form-control form-control-sm cp-mono" id="predUser" placeholder="e.g. 000000489 or blank">
+              </div>
+              <div class="col-12 pt-1 d-grid">
+                <button type="submit" class="btn btn-cp-primary btn-sm">Predict Expected kWh</button>
+              </div>
+            </form>
+            <div id="kwhPredictResult" class="mt-3 p-3 rounded border border-secondary border-opacity-25 small d-none"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if idle_analytics and idle_analytics.has_data %}
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-lg-3">
+        <div class="cp-kpi-card">
+          <div class="cp-kpi-label">Idle Share of Plug-In Time</div>
+          <div class="cp-kpi-value text-warning">{{ idle_analytics.active_vs_idle.overall_idle_share_pct }}%</div>
+          <div class="small text-secondary">Avg ratio: {{ idle_analytics.active_vs_idle.avg_idle_ratio }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="cp-kpi-card">
+          <div class="cp-kpi-label">Known Users Avg Idle</div>
+          <div class="cp-kpi-value">{{ idle_analytics.user_comparison.known_users.avg_idle_min }} <span class="fs-6 fw-normal text-secondary">min</span></div>
+          <div class="small text-secondary">{{ idle_analytics.user_comparison.known_users.long_idle_pct }}% long idle (&ge;120m)</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="cp-kpi-card">
+          <div class="cp-kpi-label">Anonymous Users Avg Idle</div>
+          <div class="cp-kpi-value text-info">{{ idle_analytics.user_comparison.anonymous_users.avg_idle_min }} <span class="fs-6 fw-normal text-secondary">min</span></div>
+          <div class="small text-secondary">{{ idle_analytics.user_comparison.anonymous_users.long_idle_pct }}% long idle (&ge;120m)</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="cp-kpi-card">
+          <div class="cp-kpi-label">Valid Idle Sessions</div>
+          <div class="cp-kpi-value">{{ idle_analytics.valid_idle_sessions }}</div>
+          <div class="small text-secondary">Excluded: {{ idle_analytics.excluded_sessions }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+      <div class="col-lg-5">
+        <div class="cp-card h-100">
+          <div class="cp-card-header">Idle-Time Distribution (Minutes)</div>
+          <div class="cp-card-body" style="height: 240px;">
+            <canvas id="acnIdleDistChart"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <div class="cp-card h-100">
+          <div class="cp-card-header">Average Idle Time by Arrival Hour (Local)</div>
+          <div class="cp-card-body" style="height: 240px;">
+            <canvas id="acnHourlyIdleChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cp-card">
+      <div class="cp-card-header">Top 10 Stations by Idle Congestion (Total Idle Hours)</div>
+      <div class="table-responsive">
+        <table class="table cp-table">
+          <thead>
+            <tr>
+              <th>Station ID</th>
+              <th>Valid Sessions</th>
+              <th>Avg Idle (min)</th>
+              <th>Total Idle (hrs)</th>
+              <th>Long Idle (&ge;120m) %</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for st in idle_analytics.station_congestion[:10] %}
+            <tr>
+              <td class="cp-mono text-info">{{ st.station_id }}</td>
+              <td>{{ st.valid_sessions }}</td>
+              <td class="cp-mono">{{ st.avg_idle_min }}</td>
+              <td class="cp-mono text-warning">{{ st.total_idle_hours }}</td>
+              <td class="cp-mono">{{ st.long_idle_pct }}%</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="cp-card">
+    <div class="cp-card-body text-center py-4 text-secondary small">
+      No ACN-Data charging sessions have been imported yet. Upload an official JSON/CSV export from
+      <a href="https://ev.caltech.edu/dataset.html" target="_blank" rel="noopener noreferrer" class="text-info">ev.caltech.edu/dataset.html</a>
+      above, or click <strong>Load Synthetic ACN Sample Fixture</strong> for offline demonstration.
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const importForm = document.getElementById("acnImportForm");
+    const importBtn = document.getElementById("acnImportBtn");
+    if (importForm && importBtn) {
+      importForm.addEventListener("submit", function () {
+        importBtn.disabled = true;
+        importBtn.textContent = "Importing...";
+      });
+    }
+
+    const priorityData = {{ metrics.priority_distribution | tojson }};
+    const categoryData = {{ metrics.category_distribution | tojson }};
+    initDashboardCharts(priorityData, categoryData);
+
+    {% if acn_analytics.has_data %}
+    const acnEnergyDist = {{ acn_analytics.energy_distribution | tojson }};
+    const acnDailyActivity = {{ acn_analytics.daily_activity | tojson }};
+    const acnHourlyActivity = {{ acn_analytics.peak_hour_analysis.hourly_activity | tojson }};
+    const acnDurationAnalysis = {{ acn_analytics.duration_analysis | tojson }};
+    initAcnCharts(acnEnergyDist, acnDailyActivity, acnHourlyActivity, acnDurationAnalysis);
+    {% endif %}
+
+    {% if idle_analytics and idle_analytics.has_data %}
+    initPhase2Charts({{ idle_analytics.idle_distribution | tojson }}, {{ idle_analytics.hourly_idle | tojson }});
+    {% endif %}
+
+    const predForm = document.getElementById("kwhPredictForm");
+    const predResult = document.getElementById("kwhPredictResult");
+    if (predForm && predResult) {
+      predForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        predResult.classList.remove("d-none");
+        predResult.textContent = "Predicting...";
+        try {
+          const resp = await fetch("{{ url_for('api_predict_kwh') }}", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              connection_hour: document.getElementById("predHour").value,
+              day_of_week: document.getElementById("predDow").value,
+              month: document.getElementById("predMonth").value,
+              station_id: document.getElementById("predStation").value,
+              user_id: document.getElementById("predUser").value
+            })
+          });
+          const data = await resp.json();
+          if (!resp.ok) {
+            predResult.innerHTML = `<span class="text-danger">${data.error || "Prediction failed"}</span>`;
+          } else {
+            const statusMap = {
+              known_user: { label: "Known User", cls: "badge-status-resolved" },
+              unseen_user: { label: "Unseen User Fallback", cls: "badge-p2" },
+              anonymous_unknown: { label: "Unknown-User Fallback", cls: "badge-p2" }
+            };
+            const st = statusMap[data.user_status] || { label: "Estimate", cls: "badge-p3" };
+            const warningBox = data.used_unknown_user_fallback
+              ? `<div class="alert alert-warning py-2 px-2 mt-2 mb-0 small"><strong>Limited Generalization Notice:</strong> ${data.confidence_note}</div>`
+              : `<div class="text-secondary mt-1">${data.confidence_note || ""}</div>`;
+            predResult.innerHTML = `
+              <div>Predicted Energy: <strong class="text-info cp-mono">${data.predicted_kwh} kWh</strong>
+              <span class="text-secondary">(${data.model_name}, user=${data.inputs.user_id})</span>
+              <span class="badge ${st.cls} ms-1">${st.label}</span></div>
+              ${warningBox}
+            `;
+          }
+        } catch (err) {
+          predResult.innerHTML = `<span class="text-danger">Network error during prediction.</span>`;
+        }
+      });
+    }
+  });
+</script>
+{% endblock %}

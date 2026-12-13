@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Ticket History – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-3 gap-2">
+  <div>
+    <h1 class="cp-page-title">EV Support Ticket History</h1>
+    <p class="cp-page-subtitle mb-0">Filter and inspect all submitted EV charging tickets stored in SQLite.</p>
+  </div>
+  <a href="{{ url_for('index') }}" class="btn btn-cp-primary btn-sm">+ New Driver Ticket</a>
+</div>
+
+<div class="cp-card mb-4">
+  <div class="cp-card-body">
+    <form method="GET" action="{{ url_for('ticket_history') }}" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label">Search</label>
+        <input type="text" name="search" class="form-control form-control-sm"
+               value="{{ search_query }}" placeholder="Ticket ID, driver, charger...">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Status</label>
+        <select name="status" class="form-select form-select-sm">
+          {% for s in ['All', 'Open', 'In Review', 'Pending Approval', 'Escalated', 'Resolved', 'Closed'] %}
+            <option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Category</label>
+        <select name="category" class="form-select form-select-sm">
+          <option value="All" {% if selected_category == 'All' %}selected{% endif %}>All</option>
+          {% for c in categories %}
+            <option value="{{ c }}" {% if selected_category == c %}selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Priority</label>
+        <select name="priority" class="form-select form-select-sm">
+          {% for p in ['All', 'P1', 'P2', 'P3', 'P4'] %}
+            <option value="{{ p }}" {% if selected_priority == p %}selected{% endif %}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-cp-primary btn-sm flex-grow-1">Apply</button>
+        <a href="{{ url_for('ticket_history') }}" class="btn btn-cp-outline btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="cp-card">
+  <div class="table-responsive">
+    <table class="table cp-table">
+      <thead>
+        <tr>
+          <th>Ticket ID</th>
+          <th>Driver</th>
+          <th>Charger</th>
+          <th>Category</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Confidence</th>
+          <th>Created</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets %}
+        <tr>
+          <td class="cp-mono text-info">{{ t.ticket_id }}</td>
+          <td>{{ t.driver_name }}</td>
+          <td class="cp-mono">{{ t.charger_id }}</td>
+          <td>{{ t.category or 'Unclassified' }}</td>
+          <td><span class="badge badge-{{ (t.priority or 'p4')|lower }}">{{ t.priority or '-' }}</span></td>
+          <td>
+            <span class="badge {% if t.status == 'Escalated' %}badge-status-escalated{% elif t.status == 'Pending Approval' %}badge-status-pending{% elif t.status in ('Resolved', 'Closed') %}badge-status-resolved{% else %}badge-status-open{% endif %}">
+              {{ t.status }}
+            </span>
+          </td>
+          <td class="cp-mono">{{ "%.2f"|format(t.combined_confidence or 0) }}</td>
+          <td class="small text-secondary">{{ t.created_at }}</td>
+          <td class="text-end">
+            <a href="{{ url_for('ticket_detail', ticket_id=t.ticket_id) }}" class="btn btn-cp-outline btn-sm">Inspect</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="9" class="text-center text-secondary py-4">No tickets match the selected filters.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

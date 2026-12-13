@@ -1,0 +1,112 @@
+{
+  "trained_at": "2026-12-12 17:06:15 UTC",
+  "total_real_sessions": 12699,
+  "train_sessions": 10159,
+  "test_sessions": 2540,
+  "train_date_range": "2019-01-01 03:45:49 UTC -> 2019-12-06 21:32:28 UTC",
+  "test_date_range": "2019-12-06 22:01:27 UTC -> 2020-05-16 17:11:23 UTC",
+  "unseen_test_user_sessions": 177,
+  "best_model": {
+    "model": "LinearRegression",
+    "include_user_id": true,
+    "mae": 3.3034,
+    "rmse": 5.5854,
+    "r2": 0.593
+  },
+  "known_user_metrics": {
+    "count": 2363,
+    "mae": 3.0777,
+    "rmse": 5.4257,
+    "r2": 0.6331
+  },
+  "unseen_user_metrics": {
+    "count": 177,
+    "mae": 6.3159,
+    "rmse": 7.3946,
+    "r2": -0.9113
+  },
+  "user_grouped_split": {
+    "count": 2328,
+    "mae": 6.764,
+    "rmse": 9.6401,
+    "r2": -0.0409
+  },
+  "user_id_ablation": {
+    "best_with_user_id": {
+      "model": "LinearRegression",
+      "include_user_id": true,
+      "mae": 3.3034,
+      "rmse": 5.5854,
+      "r2": 0.593
+    },
+    "best_without_user_id": {
+      "model": "GradientBoostingRegressor",
+      "include_user_id": false,
+      "mae": 6.2949,
+      "rmse": 8.7289,
+      "r2": 0.0061
+    },
+    "user_id_improved_mae": true,
+    "mae_delta": 2.9915
+  },
+  "models_with_user_id": [
+    {
+      "model": "DummyRegressor",
+      "include_user_id": true,
+      "mae": 6.4354,
+      "rmse": 8.8068,
+      "r2": -0.0117
+    },
+    {
+      "model": "LinearRegression",
+      "include_user_id": true,
+      "mae": 3.3034,
+      "rmse": 5.5854,
+      "r2": 0.593
+    },
+    {
+      "model": "RandomForestRegressor",
+      "include_user_id": true,
+      "mae": 4.5359,
+      "rmse": 6.8369,
+      "r2": 0.3902
+    },
+    {
+      "model": "GradientBoostingRegressor",
+      "include_user_id": true,
+      "mae": 4.2834,
+      "rmse": 6.3534,
+      "r2": 0.4734
+    }
+  ],
+  "models_without_user_id": [
+    {
+      "model": "DummyRegressor",
+      "include_user_id": false,
+      "mae": 6.4354,
+      "rmse": 8.8068,
+      "r2": -0.0117
+    },
+    {
+      "model": "LinearRegression",
+      "include_user_id": false,
+      "mae": 6.4938,
+      "rmse": 8.8521,
+      "r2": -0.0222
+    },
+    {
+      "model": "RandomForestRegressor",
+      "include_user_id": false,
+      "mae": 6.3234,
+      "rmse": 8.737,
+      "r2": 0.0042
+    },
+    {
+      "model": "GradientBoostingRegressor",
+      "include_user_id": false,
+      "mae": 6.2949,
+      "rmse": 8.7289,
+      "r2": 0.0061
+    }
+  ]
+}

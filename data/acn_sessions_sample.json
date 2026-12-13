@@ -1,0 +1,142 @@
+{
+  "_meta": {
+    "description": "SYNTHETIC SAMPLE DATA (ACN-Data Schema Compatible) for offline ChargePilot testing and demonstration. Not real Caltech ACN-Data measurements; replace by importing an official export from https://ev.caltech.edu/dataset.html.",
+    "is_synthetic_sample": true,
+    "max_results": 25,
+    "total": 12
+  },
+  "_items": [
+    {
+      "sessionID": "SYN-ACN-2024-0001",
+      "stationID": "CA-322-SYN",
+      "spaceID": "SP-01",
+      "siteID": "caltech-sample",
+      "connectionTime": "Mon, 15 Jan 2024 08:15:00 GMT",
+      "disconnectTime": "Mon, 15 Jan 2024 11:45:00 GMT",
+      "doneChargingTime": "Mon, 15 Jan 2024 10:50:00 GMT",
+      "kWhDelivered": 14.82,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0002",
+      "stationID": "CA-322-SYN",
+      "spaceID": "SP-01",
+      "siteID": "caltech-sample",
+      "connectionTime": "Mon, 15 Jan 2024 13:05:00 GMT",
+      "disconnectTime": "Mon, 15 Jan 2024 15:20:00 GMT",
+      "doneChargingTime": "Mon, 15 Jan 2024 15:10:00 GMT",
+      "kWhDelivered": 9.45,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0003",
+      "stationID": "CA-323-SYN",
+      "spaceID": "SP-02",
+      "siteID": "caltech-sample",
+      "connectionTime": "Tue, 16 Jan 2024 09:00:00 GMT",
+      "disconnectTime": "Tue, 16 Jan 2024 12:30:00 GMT",
+      "doneChargingTime": "Tue, 16 Jan 2024 12:15:00 GMT",
+      "kWhDelivered": 18.60,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0004",
+      "stationID": "CA-323-SYN",
+      "spaceID": "SP-02",
+      "siteID": "caltech-sample",
+      "connectionTime": "Tue, 16 Jan 2024 14:10:00 GMT",
+      "disconnectTime": "Tue, 16 Jan 2024 16:40:00 GMT",
+      "doneChargingTime": "Tue, 16 Jan 2024 16:30:00 GMT",
+      "kWhDelivered": 11.20,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0005",
+      "stationID": "CA-324-SYN",
+      "spaceID": "SP-03",
+      "siteID": "caltech-sample",
+      "connectionTime": "Wed, 17 Jan 2024 07:50:00 GMT",
+      "disconnectTime": "Wed, 17 Jan 2024 10:20:00 GMT",
+      "doneChargingTime": "Wed, 17 Jan 2024 10:05:00 GMT",
+      "kWhDelivered": 12.10,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0006",
+      "stationID": "CA-324-SYN",
+      "spaceID": "SP-03",
+      "siteID": "caltech-sample",
+      "connectionTime": "Wed, 17 Jan 2024 12:00:00 GMT",
+      "disconnectTime": "Wed, 17 Jan 2024 14:00:00 GMT",
+      "doneChargingTime": "Wed, 17 Jan 2024 13:55:00 GMT",
+      "kWhDelivered": 8.75,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0007",
+      "stationID": "CA-325-SYN",
+      "spaceID": "SP-04",
+      "siteID": "caltech-sample",
+      "connectionTime": "Thu, 18 Jan 2024 08:30:00 GMT",
+      "disconnectTime": "Thu, 18 Jan 2024 17:45:00 GMT",
+      "doneChargingTime": "Thu, 18 Jan 2024 16:20:00 GMT",
+      "kWhDelivered": 54.90,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0008",
+      "stationID": "CA-325-SYN",
+      "spaceID": "SP-04",
+      "siteID": "caltech-sample",
+      "connectionTime": "Thu, 18 Jan 2024 18:10:00 GMT",
+      "disconnectTime": "Thu, 18 Jan 2024 19:25:00 GMT",
+      "doneChargingTime": "Thu, 18 Jan 2024 19:20:00 GMT",
+      "kWhDelivered": 6.40,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0009",
+      "stationID": "CA-322-SYN",
+      "spaceID": "SP-01",
+      "siteID": "caltech-sample",
+      "connectionTime": "Fri, 19 Jan 2024 09:15:00 GMT",
+      "disconnectTime": "Fri, 19 Jan 2024 12:15:00 GMT",
+      "doneChargingTime": "Fri, 19 Jan 2024 12:00:00 GMT",
+      "kWhDelivered": 15.30,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0010",
+      "stationID": "CA-323-SYN",
+      "spaceID": "SP-02",
+      "siteID": "caltech-sample",
+      "connectionTime": "Fri, 19 Jan 2024 13:45:00 GMT",
+      "disconnectTime": "Fri, 19 Jan 2024 16:15:00 GMT",
+      "doneChargingTime": "Fri, 19 Jan 2024 16:05:00 GMT",
+      "kWhDelivered": 13.05,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0011",
+      "stationID": "CA-324-SYN",
+      "spaceID": "SP-03",
+      "siteID": "caltech-sample",
+      "connectionTime": "Sat, 20 Jan 2024 10:00:00 GMT",
+      "disconnectTime": "Sat, 20 Jan 2024 10:12:00 GMT",
+      "doneChargingTime": "Sat, 20 Jan 2024 10:11:00 GMT",
+      "kWhDelivered": 0.45,
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "sessionID": "SYN-ACN-2024-0012",
+      "stationID": "CA-325-SYN",
+      "spaceID": "SP-04",
+      "siteID": "caltech-sample",
+      "connectionTime": "Sat, 20 Jan 2024 11:30:00 GMT",
+      "disconnectTime": "Sat, 20 Jan 2024 14:45:00 GMT",
+      "doneChargingTime": "Sat, 20 Jan 2024 14:30:00 GMT",
+      "kWhDelivered": 16.20,
+      "timezone": "America/Los_Angeles"
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "_meta": {
+    "description": "Simulated charging session telemetry records for ChargePilot academic prototype.",
+    "simulated": true
+  },
+  "SES-9001": {
+    "session_id": "SES-9001",
+    "charger_id": "CHG-BLR-101",
+    "session_status": "Failed",
+    "energy_delivered_kwh": 0.0,
+    "billed_kwh": 0.0,
+    "duration_minutes": 0,
+    "avg_power_kw": 0.0,
+    "stop_reason": "EVCommunicationError",
+    "started_at": "2026-12-11T15:40:00Z",
+    "ended_at": "2026-12-11T15:40:18Z",
+    "simulated_source": true
+  },
+  "SES-9002": {
+    "session_id": "SES-9002",
+    "charger_id": "CHG-DEL-204",
+    "session_status": "Failed",
+    "energy_delivered_kwh": 0.0,
+    "billed_kwh": 0.0,
+    "duration_minutes": 0,
+    "avg_power_kw": 0.0,
+    "stop_reason": "NetworkTimeout",
+    "started_at": "2026-12-11T13:12:00Z",
+    "ended_at": "2026-12-11T13:12:30Z",
+    "simulated_source": true
+  },
+  "SES-9003": {
+    "session_id": "SES-9003",
+    "charger_id": "CHG-MUM-309",
+    "session_status": "Completed",
+    "energy_delivered_kwh": 9.4,
+    "billed_kwh": 9.4,
+    "duration_minutes": 52,
+    "avg_power_kw": 10.8,
+    "stop_reason": "Local",
+    "started_at": "2026-12-11T14:10:00Z",
+    "ended_at": "2026-12-11T15:02:00Z",
+    "simulated_source": true
+  },
+  "SES-9004": {
+    "session_id": "SES-9004",
+    "charger_id": "CHG-HYD-412",
+    "session_status": "Aborted",
+    "energy_delivered_kwh": 0.2,
+    "billed_kwh": 0.2,
+    "duration_minutes": 1,
+    "avg_power_kw": 12.0,
+    "stop_reason": "GroundFault",
+    "started_at": "2026-12-11T15:20:00Z",
+    "ended_at": "2026-12-11T15:21:00Z",
+    "simulated_source": true
+  },
+  "SES-9005": {
+    "session_id": "SES-9005",
+    "charger_id": "CHG-PUN-505",
+    "session_status": "Completed",
+    "energy_delivered_kwh": 24.6,
+    "billed_kwh": 24.6,
+    "duration_minutes": 34,
+    "avg_power_kw": 21.5,
+    "stop_reason": "EVDisconnected",
+    "started_at": "2026-12-11T14:40:00Z",
+    "ended_at": "2026-12-11T15:14:00Z",
+    "simulated_source": true
+  },
+  "SES-9006": {
+    "session_id": "SES-9006",
+    "charger_id": "CHG-CHN-608",
+    "session_status": "Completed",
+    "energy_delivered_kwh": 12.0,
+    "billed_kwh": 25.0,
+    "duration_minutes": 28,
+    "avg_power_kw": 25.7,
+    "stop_reason": "Local",
+    "started_at": "2026-12-11T14:55:00Z",
+    "ended_at": "2026-12-11T15:23:00Z",
+    "simulated_source": true
+  }
+}

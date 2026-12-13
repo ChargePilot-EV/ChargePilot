@@ -1,0 +1,32 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Instance & local database
+instance/*.db
+instance/*.sqlite3
+*.db
+
+# Environment variables & logs
+.env
+*.log
+
+# Large third-party raw dataset exports (download from https://ev.caltech.edu/dataset.html)
+data/acndata_sessions.json
+
+# Saved ML models (optional - can be regenerated via train_model / acn_ml)
+# models/*.joblib
+
+# IDE / Agent / OS
+.sixth/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

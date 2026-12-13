@@ -1,0 +1,226 @@
+text,category
+"Paid Rs 500 via UPI but the charger never started and delivered 0 kWh",Payment Failure
+"Money was debited from my credit card twice for a single charging session",Payment Failure
+"Payment captured on Razorpay but app says payment authorization pending",Payment Failure
+"UPI transaction succeeded and amount deducted yet station remains locked",Payment Failure
+"My wallet was charged 450 INR before the session even began and failed",Payment Failure
+"Card payment went through at the kiosk but charging did not initiate",Payment Failure
+"Payment gateway timed out after deducting 600 rupees from my bank account",Payment Failure
+"Pre-authorization hold of 500 was captured even though session errored out",Payment Failure
+"Paid 350 for fast charging via app but the dispenser did not unlock",Payment Failure
+"Transaction failed on charger screen while bank SMS confirms debit of 800",Payment Failure
+"Payment captured for session but meter shows zero energy transferred",Payment Failure
+"App deducted wallet balance twice when I tapped start charging",Payment Failure
+"QR payment succeeded but the EVSE controller rejected the payment token",Payment Failure
+"Debited 720 rupees at highway plaza charger without any power flow",Payment Failure
+"Payment verification stuck in processing while money already left account",Payment Failure
+"Charging session failed to start after scanning the QR code on the station",Charging Session Failure
+"Session stopped unexpectedly after 4 minutes with an internal error",Charging Session Failure
+"My EV charging session aborted mid-way at 35 percent battery",Charging Session Failure
+"RemoteStartTransaction rejected by charger and session immediately failed",Charging Session Failure
+"Charging terminated abruptly with OCPP error code 0x04",Charging Session Failure
+"Session started for 10 seconds and then tripped with power module fault",Charging Session Failure
+"Unable to initiate DC fast charging session despite valid RFID tap",Charging Session Failure
+"Charging session interrupted three times in a row at the same bay",Charging Session Failure
+"Vehicle was charging normally then session ended with emergency stop fault",Charging Session Failure
+"Session status shows Failed in app and car dashboard says charging stopped",Charging Session Failure
+"Start command sent from app timed out and session never became active",Charging Session Failure
+"Charging cut off at 20 percent SOC due to communication timeout",Charging Session Failure
+"DC session failed during isolation test before energy transfer began",Charging Session Failure
+"Session crashed right after handshake with EVCC",Charging Session Failure
+"Repeated session failure on bay 2 whenever load exceeds 30 kW",Charging Session Failure
+"The charging station is completely offline and the screen is black",Charger Offline
+"Charger shows offline in the mobile app even though I am standing next to it",Charger Offline
+"Station lost network connectivity and OCPP heartbeat is down",Charger Offline
+"Cannot start charge because the unit displays network disconnected",Charger Offline
+"Highway fast charger is unreachable and status indicator is red",Charger Offline
+"Charger rebooted and never came back online in the operator portal",Charger Offline
+"All bays at this metro station hub are showing unavailable and offline",Charger Offline
+"EVSE unit has no cellular signal and refuses to accept app commands",Charger Offline
+"Charger screen says waiting for backend connection for 20 minutes",Charger Offline
+"Station appears offline on map and QR scan returns station unreachable",Charger Offline
+"Power is on at the pillar but charger OCPP websocket is disconnected",Charger Offline
+"Unit went offline right after a brief grid voltage fluctuation",Charger Offline
+"Charger status is Faulted and offline in the mobile application",Charger Offline
+"Cannot locate active charger online at Sector 18 parking lot",Charger Offline
+"Station controller unresponsive and not sending telemetry pings",Charger Offline
+"CCS2 connector gun is physically jammed and will not lock into my car port",Connector or Charging Failure
+"Type 2 cable latch is broken and vehicle refuses to start charging",Connector or Charging Failure
+"Connector pin looks damaged and charger shows ground fault error",Connector or Charging Failure
+"CCS2 gun is stuck in my vehicle charging port after session ended",Connector or Charging Failure
+"Plugged in the CHAdeMO connector but car does not detect pilot signal",Connector or Charging Failure
+"Connector locking mechanism failed and cable keeps disconnecting",Connector or Charging Failure
+"Ground fault detected on Gun A as soon as I plugged into my SUV",Connector or Charging Failure
+"Connector temperature sensor fault triggered immediately on plug-in",Connector or Charging Failure
+"Broken release button on CCS2 handle unable to unplug cable",Connector or Charging Failure
+"Control pilot error when connecting Gun B to my electric hatchback",Connector or Charging Failure
+"Loose connector socket causing intermittent contact and failed handshake",Connector or Charging Failure
+"Emergency latch release needed because gun will not unlock from car",Connector or Charging Failure
+"Proximity pilot fault shown on charger when inserting Type 2 plug",Connector or Charging Failure
+"Insulation fault on Gun A cable preventing DC contactor from closing",Connector or Charging Failure
+"Connector cable feels hot and threw an over-temperature interlock error",Connector or Charging Failure
+"Using a 60 kW DC fast charger but getting only 11 kW charging speed",Slow Charging
+"Charging speed dropped from 50 kW to 7 kW after 10 minutes",Slow Charging
+"Very slow charging rate at the 120 kW hub taking 3 hours for 20 percent",Slow Charging
+"Charger is power sharing or throttling output to 15 kW even when alone",Slow Charging
+"Expected 22 kW AC charging but vehicle only draws 3.3 kW",Slow Charging
+"DC fast charger severely derated due to high cabinet temperature",Slow Charging
+"Charging power stuck at 10 kW when my car supports 50 kW DC",Slow Charging
+"Session is taking twice as long as usual because current is capped at 30A",Slow Charging
+"Slow charging speed at mall station despite battery being at 25 percent",Slow Charging
+"Output power throttled down to trickle charge speed without warning",Slow Charging
+"Charger delivering only 18 kW on a 60 kW rated CCS2 dispenser",Slow Charging
+"Vehicle charging rate is abnormally low on Bay 1 compared to Bay 2",Slow Charging
+"Thermal derating message on screen reducing speed to 12 kW",Slow Charging
+"Getting only 6 kW on a 30 kW DC charger at airport parking",Slow Charging
+"Charging speed fluctuates between 8 kW and 14 kW on fast charger",Slow Charging
+"App billed me for 32 kWh but my car battery only gained 18 kWh",Energy Mismatch
+"Meter reading shows 25 kWh delivered whereas vehicle telemetry says 12 kWh",Energy Mismatch
+"Charged for 15 kWh on receipt even though session delivered 0 kWh",Energy Mismatch
+"Significant discrepancy between billed energy and battery state of charge",Energy Mismatch
+"Invoice shows 40 kWh consumed which exceeds my car usable battery capacity",Energy Mismatch
+"Energy meter logged 19.5 kWh but my EV dashboard recorded only 10 kWh",Energy Mismatch
+"Billed amount does not match the kWh units shown on the charger screen",Energy Mismatch
+"Session summary claims 22 kWh delivered in just 5 minutes on a 22 kW AC unit",Energy Mismatch
+"Overbilled for energy units that were never transferred to my vehicle",Energy Mismatch
+"kWh counter jumped by 8 units right before the session aborted",Energy Mismatch
+"Receipt shows 29 kWh delivered while onboard BMS logged 21 kWh",Energy Mismatch
+"Paid for 500 rupees worth of electricity but meter delivered zero units",Energy Mismatch
+"Final bill includes 12 kWh of ghost energy after I unplugged",Energy Mismatch
+"Energy delivered mismatch between OCPP StopTransaction and invoice",Energy Mismatch
+"Discrepancy of 9 kWh between station meter and vehicle telematics",Energy Mismatch
+"Please process a refund for my failed charging session yesterday",Refund Request
+"I need a refund for the 500 INR deducted when the charger did not work",Refund Request
+"Requesting reversal of wallet deduction for an aborted session",Refund Request
+"How long does it take to get my refund for a cancelled charging session",Refund Request
+"Session failed with 0 kWh delivered please refund my payment",Refund Request
+"Want my money back for the double charge on transaction TXN-8821",Refund Request
+"Pre-authorization amount was not refunded after I cancelled charging",Refund Request
+"Kindly issue a refund because the connector failed before charging started",Refund Request
+"Refund request for incomplete session where charger tripped after 1 minute",Refund Request
+"Still waiting for my 600 rupee refund from last week failed charge",Refund Request
+"Need credit back to my UPI account for undelivered charging session",Refund Request
+"Please initiate a refund for the overcharged session on Sunday",Refund Request
+"Money not returned to wallet after station went offline mid-session",Refund Request
+"Requesting full refund as the charger screen froze and never delivered power",Refund Request
+"Refund status inquiry for cancelled fast charging reservation",Refund Request
+"How do I link my new RFID card to my ChargePilot driver account",General EV Support
+"Where can I download the GST tax invoice for my monthly charging",General EV Support
+"What are the peak and off-peak electricity tariff rates at city hubs",General EV Support
+"Can I reserve a CCS2 fast charger bay in advance for a highway trip",General EV Support
+"How do I add a second electric vehicle to my mobile app profile",General EV Support
+"Looking for instructions on how to set up fleet billing for five EVs",General EV Support
+"What is the minimum wallet balance required to start a DC session",General EV Support
+"How can I update my registered email address and phone number",General EV Support
+"Do your stations support autocharge plug and charge for my EV model",General EV Support
+"Where can I find nearby 60 kW CCS2 chargers along the expressway",General EV Support
+"How do idle fees work after my vehicle reaches 100 percent charge",General EV Support
+"Need help understanding the tariff breakdown on my charging receipt",General EV Support
+"Can I use my corporate EV fleet card at partner charging stations",General EV Support
+"How do I enable push notifications for charging completion alerts",General EV Support
+"General question about loyalty points earned per kWh charged",General EV Support
+"Authentication failure RFID card rejected at the fast charger terminal",Authentication Failure
+"My RFID card was declined with unauthorized user error at bay 1",Authentication Failure
+"Driver authentication failed when tapping membership card on EVSE",Authentication Failure
+"Charger screen displays invalid RFID token and refuses to authorize",Authentication Failure
+"App QR authentication timed out and station rejected my driver account",Authentication Failure
+"OCPP Authorize request returned Invalid status for my fleet RFID tag",Authentication Failure
+"Plug and charge vehicle certificate authentication failed at DC charger",Authentication Failure
+"Autocharge MAC address authentication rejected by the charging pillar",Authentication Failure
+"Unable to authenticate charging session because IDTag is blocked or expired",Authentication Failure
+"Station keeps saying authentication error please try another card",Authentication Failure
+"Mobile app login token failed during charger handshake authorization",Authentication Failure
+"Corporate EV fleet card rejected with authentication failure code",Authentication Failure
+"RFID reader beeped red and showed driver verification failed",Authentication Failure
+"Cannot authorize session via app or RFID card at highway charging hub",Authentication Failure
+"Charger rejected my registered RFID badge after recent app update",Authentication Failure
+"Payment gateway charged my UPI account Rs 500 yet the dispenser never unlocked",Payment Failure
+"Amount of 400 INR was debited from my bank card but charging failed to authorize",Payment Failure
+"Card payment succeeded at the kiosk yet the EVSE did not start power delivery",Payment Failure
+"My debit card was billed twice for the same charging attempt at Bay 2",Payment Failure
+"UPI autopay deducted 650 rupees while the station screen showed payment timeout",Payment Failure
+"Payment captured by gateway for 300 INR even though no charging session started",Payment Failure
+"Wallet balance was debited immediately but the charger rejected payment verification",Payment Failure
+"Bank SMS shows 550 INR paid at charger though app displays payment pending",Payment Failure
+"Charged 480 rupees via credit card at highway charger with zero energy flow",Payment Failure
+"Pre-authorization payment hold was captured despite immediate authorization failure",Payment Failure
+"Session aborted after 2 minutes with an unexpected OCPP power module fault",Charging Session Failure
+"Charging session terminated midway at 40 percent state of charge without user stop",Charging Session Failure
+"DC fast charge failed to initiate after valid authorization and timed out",Charging Session Failure
+"Session stopped abruptly with isolation monitor error before delivering 1 kWh",Charging Session Failure
+"Vehicle handshake failed during DC session start and station aborted charging",Charging Session Failure
+"Charging session crashed repeatedly on connector A after 30 seconds",Charging Session Failure
+"Session ended prematurely with internal EVSE fault code 0x08",Charging Session Failure
+"Unable to sustain charging session as dispenser trips every 3 minutes",Charging Session Failure
+"StartTransaction succeeded but charging stopped immediately with contactor fault",Charging Session Failure
+"Session failed mid-way during peak load and vehicle reported charging interrupted",Charging Session Failure
+"Charging pillar is completely dead with blank display and offline status",Charger Offline
+"Station shows offline in the ChargePilot mobile map and refuses QR scan",Charger Offline
+"EVSE lost cellular backhaul and OCPP WebSocket heartbeat is disconnected",Charger Offline
+"All charging bays at this mall hub appear unavailable and offline in app",Charger Offline
+"Charger screen displays waiting for network connection and cannot reach server",Charger Offline
+"Station controller went offline after power outage and never reconnected",Charger Offline
+"Cannot start session because the unit is unreachable and offline",Charger Offline
+"Status indicator is red and portal telemetry shows charger offline for 2 hours",Charger Offline
+"Dispenser powered on locally but OCPP backend connection is offline",Charger Offline
+"Highway fast charger is offline with network timeout error 504",Charger Offline
+"CCS2 charging gun latch is jammed and will not release from my EV port",Connector or Charging Failure
+"Type 2 connector pin is bent and vehicle cannot establish pilot signal",Connector or Charging Failure
+"Ground fault error appeared on Gun A immediately after plugging in the cable",Connector or Charging Failure
+"Connector handle lock failed and keeps unlatching during DC fast charge",Connector or Charging Failure
+"Proximity pilot fault shown on charger display when inserting CCS2 plug",Connector or Charging Failure
+"Cable connector overheated and triggered temperature interlock fault",Connector or Charging Failure
+"Broken release button on CCS2 gun prevents unplugging after session",Connector or Charging Failure
+"Insulation fault detected on connector B cable before contactor closed",Connector or Charging Failure
+"Loose Type 2 socket causes intermittent contact and failed vehicle handshake",Connector or Charging Failure
+"Emergency cable release needed because CCS2 plug is stuck in vehicle inlet",Connector or Charging Failure
+"Using a 60 kW DC fast charger but output power is capped at 11 kW",Slow Charging
+"Charging speed throttled down to 8 kW even though my battery is at 20 percent",Slow Charging
+"Very slow charging rate taking 2 hours to add just 10 kWh on a 50 kW unit",Slow Charging
+"Thermal derating reduced DC charger output from 60 kW to 15 kW",Slow Charging
+"Expected 22 kW AC charging speed but vehicle is only drawing 3.6 kW",Slow Charging
+"Power sharing throttled Bay 1 down to trickle charge speed of 7 kW",Slow Charging
+"Charging rate is abnormally slow at 12 kW on a 120 kW highway dispenser",Slow Charging
+"Session taking twice as long because current output is limited to 25A",Slow Charging
+"Slow charging speed throughout the entire session despite warm battery",Slow Charging
+"Dispenser speed dropped sharply from 45 kW to 10 kW after 5 minutes",Slow Charging
+"Billed for 30 kWh on invoice whereas my car battery only gained 16 kWh",Energy Mismatch
+"Station meter recorded 24 kWh delivered while vehicle BMS logged 13 kWh",Energy Mismatch
+"Receipt charged me for 18 kWh even though session delivered 0 kWh",Energy Mismatch
+"Energy billed does not match the kWh units displayed on the charger screen",Energy Mismatch
+"Invoice claims 45 kWh delivered which is more than my EV battery capacity",Energy Mismatch
+"Overbilled by 10 kWh due to meter calibration drift on Bay 2",Energy Mismatch
+"Final bill shows 15 kWh of ghost energy after the cable was unplugged",Energy Mismatch
+"Discrepancy of 11 kWh between OCPP StopTransaction meter and billing receipt",Energy Mismatch
+"App receipt shows 26 kWh consumed while my EV dashboard recorded 14 kWh",Energy Mismatch
+"Charged for 20 kWh on summary despite session aborting after 1 minute",Energy Mismatch
+"Please issue a refund for the 500 INR charged on my failed session",Refund Request
+"Requesting full refund to my UPI account because no energy was delivered",Refund Request
+"Need my money back for the double deduction on yesterday charging bill",Refund Request
+"Please process a refund for the cancelled charging session pre-authorization",Refund Request
+"Still waiting for my 450 rupee refund from the aborted session on Monday",Refund Request
+"Kindly refund the overcharged amount back to my ChargePilot wallet",Refund Request
+"Requesting reversal and refund of 600 INR for an unstarted session",Refund Request
+"How many days does it take to receive my refund after a failed charge",Refund Request
+"Please initiate a refund because the station went offline before charging",Refund Request
+"Want a refund for transaction TXN-5001 where 0 kWh was transferred",Refund Request
+"How do I download my monthly GST tax invoice from the ChargePilot app",General EV Support
+"Where can I view peak and off-peak charging tariff rates for city stations",General EV Support
+"How do I add a new electric vehicle model to my driver profile",General EV Support
+"What is the minimum wallet balance needed before starting a session",General EV Support
+"Can I reserve a fast charging bay in advance for my weekend trip",General EV Support
+"Where can I check loyalty points earned per kWh on my account",General EV Support
+"How do idle fees apply after my vehicle reaches 100 percent charge",General EV Support
+"How do I update my registered email address and phone number in settings",General EV Support
+"Do ChargePilot stations support Autocharge for my electric SUV",General EV Support
+"Where can I find nearby 60 kW CCS2 fast chargers along the highway",General EV Support
+"RFID authentication failed when I tapped my registered card at the charger",Authentication Failure
+"Charger rejected my RFID badge with an unauthorized IDTag error",Authentication Failure
+"Driver authentication failed at Bay 2 and session could not be authorized",Authentication Failure
+"Invalid RFID card message shown on station screen during tap",Authentication Failure
+"Mobile app authentication token rejected by charger during QR scan",Authentication Failure
+"OCPP Authorize response returned Blocked for my fleet RFID tag",Authentication Failure
+"Plug and Charge certificate authentication failed on DC fast dispenser",Authentication Failure
+"Unable to pass driver authentication on the kiosk with valid membership",Authentication Failure
+"RFID card tap failed authentication three times at Indiranagar hub",Authentication Failure
+"Station refused authorization due to expired authentication credentials",Authentication Failure

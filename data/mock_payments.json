@@ -1,0 +1,72 @@
+{
+  "_meta": {
+    "description": "Simulated payment transaction records for ChargePilot academic prototype.",
+    "simulated": true
+  },
+  "TXN-5001": {
+    "payment_tx_id": "TXN-5001",
+    "session_id": "SES-9001",
+    "payment_status": "Captured",
+    "amount_inr": 500.0,
+    "currency": "INR",
+    "payment_method": "UPI",
+    "gateway": "Simulated-PaymentGateway",
+    "timestamp": "2026-12-11T15:39:45Z",
+    "simulated_source": true
+  },
+  "TXN-5002": {
+    "payment_tx_id": "TXN-5002",
+    "session_id": "SES-9002",
+    "payment_status": "Authorized",
+    "amount_inr": 300.0,
+    "currency": "INR",
+    "payment_method": "Wallet",
+    "gateway": "Simulated-PaymentGateway",
+    "timestamp": "2026-12-11T13:11:40Z",
+    "simulated_source": true
+  },
+  "TXN-5003": {
+    "payment_tx_id": "TXN-5003",
+    "session_id": "SES-9003",
+    "payment_status": "Captured",
+    "amount_inr": 220.0,
+    "currency": "INR",
+    "payment_method": "Credit Card",
+    "gateway": "Simulated-PaymentGateway",
+    "timestamp": "2026-12-11T15:02:15Z",
+    "simulated_source": true
+  },
+  "TXN-5004": {
+    "payment_tx_id": "TXN-5004",
+    "session_id": "SES-9004",
+    "payment_status": "Captured",
+    "amount_inr": 450.0,
+    "currency": "INR",
+    "payment_method": "UPI",
+    "gateway": "Simulated-PaymentGateway",
+    "timestamp": "2026-12-11T15:19:50Z",
+    "simulated_source": true
+  },
+  "TXN-5005": {
+    "payment_tx_id": "TXN-5005",
+    "session_id": "SES-9005",
+    "payment_status": "Captured",
+    "amount_inr": 540.0,
+    "currency": "INR",
+    "payment_method": "RFID Wallet",
+    "gateway": "Simulated-PaymentGateway",
+    "timestamp": "2026-12-11T15:14:20Z",
+    "simulated_source": true
+  },
+  "TXN-5006": {
+    "payment_tx_id": "TXN-5006",
+    "session_id": "SES-9006",
+    "payment_status": "Captured",
+    "amount_inr": 625.0,
+    "currency": "INR",
+    "payment_method": "UPI",
+    "gateway": "Simulated-PaymentGateway",
+    "timestamp": "2026-12-11T15:23:10Z",
+    "simulated_source": true
+  }
+}

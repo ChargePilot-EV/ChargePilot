@@ -1,0 +1,191 @@
+# ChargePilot – AI-Powered EV Ticket Resolution & Charging Analytics Platform
+
+## 1. Project Overview
+
+**ChargePilot** is an end-to-end EV charging support automation and real-world charging analytics platform built with Python, Flask, Scikit-learn, SQLite, and Chart.js. It combines two tightly scoped pillars:
+1. **AI-Powered EV Ticket Resolution:** Classifies driver-reported charging complaints, cross-checks simulated station/session/payment telemetry, retrieves EV Standard Operating Procedures (SOPs), executes a 5-agent triage workflow, and enforces human-in-the-loop approval for sensitive actions.
+2. **Real-World EV Charging Analytics (Caltech ACN-Data):** Ingests, validates, and analyzes `12,699` real Caltech Adaptive Charging Network (ACN-Data) sessions, including deep idle-time analysis, timezone-aware peak-hour profiling, IQR statistical anomaly detection, and start-of-session energy (`kWhDelivered`) prediction.
+
+> **Academic & Simulation Notice:** OCPP 1.6 charger logs, session telemetry, payment gateway lookups, refunds, and remote charger resets are **simulated** using local JSON fixtures and SQLite records. Real Caltech ACN-Data records (`is_synthetic_sample = 0`) are stored in separate SQLite tables and are never mixed with simulated ticket fixtures.
+
+---
+
+## 2. Problem Statement
+
+EV charging networks face two operational bottlenecks:
+1. **High-friction driver support:** Drivers experience failed sessions, connector jams, or captured payments with zero energy delivered (`0.0 kWh`). Manual triage across charger logs, session telemetry, and payment gateways is slow and error-prone.
+2. **Station utilization & idle congestion:** Operators need empirical visibility into real-world charging durations, post-charge idle hogging, peak demand hours, and expected session energy demand at plug-in time.
+
+---
+
+## 3. Key Features
+
+- **Driver Intake & Validation (`/`, `/submit-ticket`):** Generates unique `CP-YYYYMMDD-XXXXXX` ticket IDs and persists submissions in SQLite.
+- **ML Ticket Classification (`classifier.py`):** TF-IDF (`ngram_range=(1, 2)`) + Logistic Regression across 8 EV support categories, persisted via `joblib`.
+- **Deterministic Priority Triage (`severity.py`):** Assigns `P1`–`P4` with safety/mismatch triggers and an insufficient-evidence guard.
+- **Simulated Multi-Source Diagnostics (`diagnostics.py`):** Cross-checks simulated OCPP 1.6 logs, session telemetry, and payment records.
+- **SOP Retrieval (`retrieval.py`):** TF-IDF + cosine similarity search across 11 EV charging SOPs.
+- **5-Agent Orchestration (`agents.py`):** Sequential `DiagnosisAgent` → `RetrievalAgent` → `ResolutionAgent` → `ValidationAgent` → `EscalationAgent` pipeline with heuristic confidence gating.
+- **Human-in-the-Loop Action Engine (`action_engine.py`, `audit.py`):** Requires explicit operator approval for simulated refunds and remote OCPP resets; logs every event in `audit_logs`.
+- **Caltech ACN-Data Ingestion & Analytics (`acn_ingestion.py`, `acn_analytics.py`, `acn_idle_analytics.py`):** Bulk JSON/CSV import, strict validation, timezone-aware peak hours, deep idle-time ratios, station rankings, and 1.5× IQR anomaly detection.
+- **Start-of-Session Energy Predictor (`acn_ml.py`):** Chronological 80/20 ML regression pipeline comparing 4 algorithms with `user_id` ablation and an interactive `/acn/predict-kwh` endpoint.
+
+---
+
+## 4. Technology Stack
+
+- **Backend:** Python 3.10+, Flask 3.1.0, python-dotenv 1.0.1
+- **Machine Learning & NLP:** Scikit-learn 1.6.1, Joblib 1.4.2
+- **Database:** SQLite (`sqlite3`, parameterized queries, `PRAGMA foreign_keys = ON`)
+- **Frontend:** HTML5, CSS3, JavaScript, Bootstrap 5.3, Chart.js 4.4
+- **Testing:** Pytest 8.3.5
+
+---
+
+## 5. System Architecture
+
+```text
+Driver Intake (/) ──► Ticket Classifier (TF-IDF + LogReg) ──► Simulated Diagnostics (OCPP / Session / Payment)
+                                                                      │
+Operator Dashboard (/dashboard) ◄── Action Engine & Audit Logs ◄── 5-Agent Orchestrator (agents.py)
+        │
+        ├──► Phase 1: Real-World ACN-Data Analytics (acn_ingestion.py -> acn_analytics.py)
+        └──► Phase 2: Idle-Time Analytics (acn_idle_analytics.py) & kWh Predictor (acn_ml.py)
+```
+
+---
+
+## 6. Application Workflow
+
+1. **Ticket Resolution Workflow:** `Ticket Submission` → `ML Classification` → `Multi-Source Diagnostics` → `Priority Triage (P1–P4)` → `DiagnosisAgent` → `RetrievalAgent` → `ResolutionAgent` → `ValidationAgent` (`0.40 × Diag + 0.40 × Ret + 0.20 × Comp`) → `EscalationAgent` → `Action Engine` → `Audit Logging`.
+2. **Real-World ACN-Data Workflow:** `JSON/CSV Upload (/acn/import)` → `Schema & Timestamp Validation` → `Deduplication & Bulk Insert (acn_sessions)` → `Real-Only Filtering (is_synthetic_sample = 0)` → `Phase 1 & Phase 2 Analytics` → `Chart.js Dashboard & /acn/predict-kwh`.
+
+---
+
+## 7. ACN-Data Dataset Provenance
+
+- **Official Source:** Caltech Adaptive Charging Network Dataset — <https://ev.caltech.edu/dataset.html>
+- **Citation:** Zachary J. Lee, Tongxin Li, and Steven H. Low, *"ACN-Data: Analysis and Applications of an Open EV Charging Dataset"*, Proceedings of the Tenth ACM International Conference on Future Energy Systems (e-Energy '19), June 2019.
+- **Redistribution & Licensing Note:** Large raw ACN-Data exports (such as `data/acndata_sessions.json`, ~10.5 MB) are excluded from Git via `.gitignore`. Download your own export directly from <https://ev.caltech.edu/dataset.html> and import it via the Operator Dashboard. A 12-row schema-compatible fixture (`data/acn_sessions_sample.json`) is included and explicitly labelled **SYNTHETIC SAMPLE DATA** for offline testing.
+
+---
+
+## 8. Data Ingestion and Validation
+
+`acn_ingestion.py` parses official ACN-Data JSON (`_items`, `_meta`, `_links`, paginated/raw lists) and CSV exports:
+- Validates required fields (`sessionID`, `stationID`, `connectionTime`, `kWhDelivered`).
+- Normalizes RFC-2822 GMT and ISO-8601 timestamps to UTC (`%Y-%m-%d %H:%M:%S UTC`).
+- Rejects negative/non-numeric `kWhDelivered` and sessions where `disconnectTime < connectionTime`, logging rejected-row reasons in `acn_dataset_imports.error_summary_json`.
+- Deduplicates by `session_id` within the file and against existing SQLite rows; uses `executemany()` bulk insertion and explicit `conn.rollback()` on failure.
+
+---
+
+## 9. Real-World Charging Analytics (Measured on 12,699 Real Sessions)
+
+When real ACN-Data (`is_synthetic_sample = 0`) is present, `acn_analytics.py` excludes synthetic sample rows (`12` fallback rows) and computes:
+- **Overview:** `12,699` sessions, `110,863.52 kWh` total energy, `8.73 kWh` mean, `6.04 kWh` median, `54` stations, `54` spaces, `348` unique users, `1,959` missing `user_id`s.
+- **Durations:** Connection avg `360.91 min` (median `348.6 min`); Active charging avg `171.34 min` (median `117.62 min`, `11,956` valid).
+- **Top Station (Volume & Energy):** `2-39-139-28` (`775` sessions, `7,391.79 kWh`).
+- **Peak Hours (Local `America/Los_Angeles` Timezone):** `09:00` by session count (`2,581` sessions), `08:00` by energy (`22,561.05 kWh`).
+
+---
+
+## 10. ML Prediction Methodology (`acn_ml.py`)
+
+- **Target:** `kwh_delivered`
+- **Start-of-Session Features Only:** `connection_hour`, `day_of_week`, `is_weekend`, `month`, `station_id`, `user_id` (`NULL` mapped to `"UNKNOWN"`). Future timestamps (`disconnect_time`, `done_charging_time`, `duration_minutes`, `idle_minutes`) are strictly excluded.
+- **Split & Preprocessing:** Chronological 80/20 split (`10,159` train / `2,540` test), `StandardScaler` for numeric features, and `OneHotEncoder(handle_unknown="ignore")` for categorical features.
+- **Artifacts:** Saved best pipeline to `models/kwh_predictor.joblib` and comparison JSON to `models/model_metrics.json`. Regenerate anytime with:
+  ```powershell
+  python -c "from acn_ml import train_and_evaluate_kwh_models; print(train_and_evaluate_kwh_models())"
+  ```
+
+---
+
+## 11. Model Evaluation Results (Chronological 80/20 Holdout)
+
+| Algorithm | `user_id` Included | MAE (kWh) | RMSE (kWh) | R² |
+| :--- | :--- | :---: | :---: | :---: |
+| **LinearRegression (Selected)** | **Yes** | **3.3034** | **5.5854** | **0.5930** |
+| GradientBoostingRegressor | Yes | 4.2834 | 6.3534 | 0.4734 |
+| RandomForestRegressor | Yes | 4.5359 | 6.8369 | 0.3902 |
+| DummyRegressor | Yes | 6.4354 | 8.8068 | -0.0117 |
+| GradientBoostingRegressor (No `user_id`) | No | 6.2949 | 8.7289 | 0.0061 |
+
+Including `user_id` reduced holdout MAE by `2.9915 kWh`, though `177` of `2,540` test sessions were from unseen users where the model falls back to station and temporal weights.
+
+---
+
+## 12. Idle-Time Analytics (`acn_idle_analytics.py`)
+
+Evaluated over `11,584` valid real sessions (`1,115` excluded for missing timestamps or negative durations):
+- **Overall Idle Share:** **`54.1%`** of total plug-in time (`196.61 min` avg idle vs. `166.76 min` avg active charging).
+- **Distribution:** `0-30 min`: `3,775` | `30-60 min`: `827` | `60-120 min`: `1,168` | `120-240 min`: `1,596` | `240+ min`: `4,218`.
+- **Known vs. Anonymous Users:** Known users (`9,924` sessions) average `212.02 min` idle (`53.9%` ≥ 120 min) vs. anonymous users (`1,660` sessions) averaging `104.45 min` (`28.0%` ≥ 120 min).
+
+---
+
+## 13. Statistical Anomaly Detection
+
+`acn_analytics.py` applies the **1.5× IQR** rule across three metrics on real ACN sessions:
+- **Energy (`kWh`):** `668` outliers
+- **Connection Duration (`min`):** `180` outliers
+- **Idle Time (`min`):** `129` outliers
+
+All flagged sessions are explicitly labelled **statistical anomalies only — not confirmed OCPP hardware faults**.
+
+---
+
+## 14. Installation Instructions (Windows PowerShell)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+---
+
+## 15. Environment Configuration
+
+Copy `.env.example` to `.env` if you want custom settings (never commit `.env`):
+
+```ini
+FLASK_ENV=development
+FLASK_DEBUG=0
+SECRET_KEY=chargepilot-dev-secret-change-in-production
+DATABASE_PATH=instance/chargepilot.db
+MODEL_PATH=models/ticket_classifier.joblib
+ESCALATION_CONFIDENCE_THRESHOLD=0.55
+PORT=5000
+```
+
+---
+
+## 16. Running the Application
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python app.py
+```
+
+Open `http://127.0.0.1:5000` in your browser (`/` for Driver Intake, `/tickets` for Ticket History, `/dashboard` for Operator Dashboard & ACN Analytics).
+
+---
+
+## 17. Running Automated Tests
+
+```powershell
+.\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, r'.venv\Lib\site-packages'); import pytest; raise SystemExit(pytest.main(['-v']))"
+```
+
+*(Standard `pytest -v` also works in clean virtual environments where no global `py.py` file shadows pytest's `py` shim.)*
+
+---
+
+## 18. Known Limitations
+
+- **Simulated Support Integrations:** OCPP 1.6 logs, session telemetry, payment records, refunds, and remote resets are simulated locally.
+- **No Auth / CSRF:** Designed for local academic evaluation; add operator authentication and Flask-WTF CSRF protection before public deployment.
+- **ML Scope:** `kWhDelivered` predictions are statistical estimates from plug-in metadata (no vehicle SoC or battery capacity) and are not guaranteed charging requirements.
+- **In-Memory Analytics Cache:** Caches Phase 1 and Phase 2 aggregates per process until a new ACN import occurs.

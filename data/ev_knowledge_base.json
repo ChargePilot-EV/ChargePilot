@@ -1,0 +1,155 @@
+[
+  {
+    "id": "KB-EV-001",
+    "title": "Payment Captured but Charging Not Started (0 kWh Delivered)",
+    "source_ref": "SOP-PAY-01 (Rev 2.4)",
+    "category": "Payment Failure",
+    "keywords": ["payment captured", "0 kwh", "charging not started", "upi", "pre-auth", "failed session", "refund"],
+    "summary": "Standard operating procedure when a driver payment is captured by the payment gateway but OCPP session telemetry shows Failed or 0.0 kWh delivered.",
+    "steps": [
+      "Cross-check payment transaction status against OCPP StartTransaction and session energy_delivered_kwh.",
+      "Confirm 0.0 kWh was transferred and session status is Failed or Aborted.",
+      "Flag ticket as P1 Critical if driver is at the station or payment was captured without power flow.",
+      "Recommend a full simulated refund pending human operator approval and notify the driver with the reference ID."
+    ]
+  },
+  {
+    "id": "KB-EV-002",
+    "title": "Charger Offline and OCPP Heartbeat Lost",
+    "source_ref": "SOP-NET-02 (Rev 1.9)",
+    "category": "Charger Offline",
+    "keywords": ["charger offline", "unavailable", "heartbeat", "websocket", "weak signal", "network disconnected"],
+    "summary": "Diagnostic and recovery procedure when an EVSE unit loses OCPP 1.6 WebSocket connectivity or stops sending periodic Heartbeat frames.",
+    "steps": [
+      "Verify last_heartbeat timestamp and OCPP StatusNotification (Unavailable / Offline).",
+      "Check if cellular/backhaul router is experiencing WeakSignal or 1006 Abnormal Closure.",
+      "Direct stranded driver to the nearest available online CCS2/Type-2 station.",
+      "Escalate to field operations if charger remains offline for more than 15 minutes."
+    ]
+  },
+  {
+    "id": "KB-EV-003",
+    "title": "OCPP 1.6 Communication and Handshake Errors (EVCommunicationError)",
+    "source_ref": "SOP-OCPP-03 (Rev 3.1)",
+    "category": "Charging Session Failure",
+    "keywords": ["ocpp", "evcommunicationerror", "handshake", "remotestarttransaction", "faulted", "0x04", "evcc"],
+    "summary": "Troubleshooting guide for OCPP 1.6 EVCommunicationError and ISO 15118 / DIN 70121 PLC handshake failures between vehicle EVCC and charger SECC.",
+    "steps": [
+      "Inspect OCPP StatusNotification error_code and vendor_error_code (e.g., OCPP-0x04).",
+      "Advise driver to unplug, lock/unlock the vehicle, wait 30 seconds, and firmly re-seat the CCS2 connector.",
+      "If charger remains in Faulted state, recommend a remote OCPP Soft Reset (requires operator approval).",
+      "If payment was captured for a failed handshake with 0 kWh, initiate refund recommendation."
+    ]
+  },
+  {
+    "id": "KB-EV-004",
+    "title": "Connector Failure, Ground Fault, and Jammed CCS2 Latch",
+    "source_ref": "SOP-HW-04 (Rev 2.0)",
+    "category": "Connector or Charging Failure",
+    "keywords": ["connector", "ccs2", "ground fault", "groundfailure", "jammed", "stuck", "latch", "pilot"],
+    "summary": "Safety and resolution steps for physical connector lock jams, GroundFailure faults, and control pilot / proximity pilot errors.",
+    "steps": [
+      "Instruct the driver NOT to force or pull the jammed CCS2 connector aggressively.",
+      "Ask the driver to press the vehicle unlock key fob twice or use the vehicle manual emergency cable release.",
+      "If OCPP reports GroundFailure, take the connector bay out of service immediately and do not retry.",
+      "Escalate to hardware maintenance team for connector pin and insulation inspection."
+    ]
+  },
+  {
+    "id": "KB-EV-005",
+    "title": "Charging Session Interrupted or Aborted Mid-Charge",
+    "source_ref": "SOP-SES-05 (Rev 2.2)",
+    "category": "Charging Session Failure",
+    "keywords": ["interrupted", "aborted", "stopped unexpectedly", "mid-charge", "cut off", "emergency stop"],
+    "summary": "Procedure for investigating sessions that terminate unexpectedly after partial energy delivery.",
+    "steps": [
+      "Review OCPP StopTransaction reason (e.g., GroundFault, EmergencyStop, EVDisconnected, Local).",
+      "Verify energy_delivered_kwh against payment_amount_inr to ensure accurate partial billing.",
+      "If fault was charger-side, recommend partial refund or credit adjustment for operator approval.",
+      "Recommend switching to an adjacent healthy bay if available."
+    ]
+  },
+  {
+    "id": "KB-EV-006",
+    "title": "Energy Delivery Mismatch and Meter Calibration Drift",
+    "source_ref": "SOP-MTR-06 (Rev 1.6)",
+    "category": "Energy Mismatch",
+    "keywords": ["energy mismatch", "kwh", "billed", "meter", "powermeterfailure", "calibration", "overbilled"],
+    "summary": "Billing audit procedure when billed kWh differs significantly from energy delivered or vehicle BMS readings.",
+    "steps": [
+      "Compare OCPP MeterValues / energy_delivered_kwh with billed_kwh and payment amount.",
+      "Check OCPP error_code for PowerMeterFailure or calibration drift alerts.",
+      "Calculate the kWh overbilled delta and recommend a prorated refund for human operator approval.",
+      "Flag the EVSE meter for metrology recalibration."
+    ]
+  },
+  {
+    "id": "KB-EV-007",
+    "title": "EV Charging Refund Procedure and Human Approval Policy",
+    "source_ref": "SOP-REF-07 (Rev 3.0)",
+    "category": "Refund Request",
+    "keywords": ["refund", "reversal", "double charge", "pre-auth", "wallet", "upi", "money back"],
+    "summary": "Financial governance policy requiring human operator approval before executing any payment refund or wallet reversal.",
+    "steps": [
+      "Verify payment_tx_id status (Captured vs Authorized) and confirm corresponding session energy_delivered_kwh.",
+      "Create a simulated refund recommendation with exact INR amount and diagnostic evidence.",
+      "Route refund action to the Operator Approval Queue; automated systems must never execute real refunds autonomously.",
+      "Once approved by an operator, log the audit event and notify the driver (standard settlement 3-5 business days)."
+    ]
+  },
+  {
+    "id": "KB-EV-008",
+    "title": "Remote Charger Soft/Hard Reset Procedure (OCPP Reset)",
+    "source_ref": "SOP-OPS-08 (Rev 2.1)",
+    "category": "Charger Offline",
+    "keywords": ["reset", "reboot", "ocpp reset", "faulted", "remote command", "soft reset"],
+    "summary": "Operator-approved procedure for issuing an OCPP 1.6 Reset.req (Soft or Hard) to recover a Faulted or hung EVSE controller.",
+    "steps": [
+      "Confirm no vehicle is actively drawing high-voltage DC power on the target connector.",
+      "Recommend OCPP Soft Reset in the action engine; human operator approval is mandatory before dispatch.",
+      "Wait 90 seconds after simulated reset and verify BootNotification and StatusNotification: Available.",
+      "If Faulted state persists after one reset, mark bay OutOfService and dispatch field technician."
+    ]
+  },
+  {
+    "id": "KB-EV-009",
+    "title": "Slow Charging and Thermal Derating Troubleshooting",
+    "source_ref": "SOP-PWR-09 (Rev 1.8)",
+    "category": "Slow Charging",
+    "keywords": ["slow charging", "throttled", "derated", "hightemperature", "low kw", "power sharing"],
+    "summary": "Explains why DC fast chargers may deliver reduced kW output due to cabinet thermal derating, power sharing, or vehicle BMS limits.",
+    "steps": [
+      "Check OCPP error_code for HighTemperature or cabinet thermal derating events.",
+      "Compare avg_power_kw against charger rated_power_kw and explain whether vehicle SOC (>80%) or cold battery BMS limits apply.",
+      "If charger thermal derating is confirmed, advise driver to move to a shaded or less-loaded bay.",
+      "Log preventive maintenance check for charger cooling fan and air filters."
+    ]
+  },
+  {
+    "id": "KB-EV-010",
+    "title": "Driver Safety Instructions for Faulted EV Chargers",
+    "source_ref": "SOP-SAF-10 (Rev 2.5)",
+    "category": "Connector or Charging Failure",
+    "keywords": ["safety", "sparks", "smoke", "overheating", "emergency stop", "hot cable", "shock"],
+    "summary": "Mandatory safety protocol for drivers reporting sparks, smoke, burning smell, hot connector cables, or electrical shock hazards.",
+    "steps": [
+      "Instruct the driver to immediately step away from the EVSE pillar and press the red Emergency Stop button if safe to do so.",
+      "Do NOT touch damaged cables, wet connectors, or attempt to unplug during an active arc/thermal event.",
+      "Classify ticket as P1 Critical and escalate immediately to Emergency Field Operations.",
+      "Keep the station isolated until certified high-voltage technician clearance."
+    ]
+  },
+  {
+    "id": "KB-EV-011",
+    "title": "General EV Account, RFID Card, and Tariff Support",
+    "source_ref": "SOP-GEN-11 (Rev 1.4)",
+    "category": "General EV Support",
+    "keywords": ["rfid", "invoice", "gst", "tariff", "fleet", "reserve", "autocharge", "loyalty"],
+    "summary": "Standard guidance for driver account management, RFID card linking, GST invoice downloads, and station tariff inquiries.",
+    "steps": [
+      "Direct drivers to Account > Payment & Invoices in the ChargePilot app for GST tax invoices.",
+      "Explain RFID card activation steps under Account > RFID Cards > Link New Card.",
+      "Provide peak/off-peak tariff visibility directly on the station detail card before starting a session."
+    ]
+  }
+]

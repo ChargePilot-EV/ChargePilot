@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Driver Ticket Intake – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="mb-3">
+      <h1 class="cp-page-title">EV Driver Support Intake</h1>
+      <p class="cp-page-subtitle mb-0">
+        Report a charging, connector, or payment issue. ChargePilot classifies the ticket, cross-checks simulated station telemetry, and routes recommendations through our 5-agent workflow.
+      </p>
+    </div>
+
+    <div class="cp-card">
+      <div class="cp-card-header d-flex justify-content-between align-items-center">
+        <span>Submit Charging Support Ticket</span>
+        <span class="badge bg-secondary bg-opacity-25 text-info border border-info border-opacity-25 fw-normal">SQLite + ML Triage</span>
+      </div>
+      <div class="cp-card-body">
+        <form method="POST" action="{{ url_for('submit_ticket') }}" novalidate>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="driver_name" class="form-label">Driver Name</label>
+              <input type="text" class="form-control" id="driver_name" name="driver_name"
+                     value="{{ form_data.driver_name if form_data else '' }}"
+                     placeholder="e.g. Karthik Nair" required>
+            </div>
+            <div class="col-md-6">
+              <label for="email" class="form-label">Email Address</label>
+              <input type="email" class="form-control" id="email" name="email"
+                     value="{{ form_data.email if form_data else '' }}"
+                     placeholder="e.g. karthik.nair@evdriver.in" required>
+            </div>
+            <div class="col-md-4">
+              <label for="charger_id" class="form-label">Charger ID</label>
+              <input type="text" class="form-control cp-mono" id="charger_id" name="charger_id"
+                     value="{{ form_data.charger_id if form_data else '' }}"
+                     placeholder="e.g. CHG-BLR-101" required>
+            </div>
+            <div class="col-md-4">
+              <label for="session_id" class="form-label">Charging Session ID</label>
+              <input type="text" class="form-control cp-mono" id="session_id" name="session_id"
+                     value="{{ form_data.session_id if form_data else '' }}"
+                     placeholder="e.g. SES-9001" required>
+            </div>
+            <div class="col-md-4">
+              <label for="payment_tx_id" class="form-label">Payment Transaction ID</label>
+              <input type="text" class="form-control cp-mono" id="payment_tx_id" name="payment_tx_id"
+                     value="{{ form_data.payment_tx_id if form_data else '' }}"
+                     placeholder="e.g. TXN-5001" required>
+            </div>
+            <div class="col-12">
+              <label for="issue_description" class="form-label">Issue Description</label>
+              <textarea class="form-control" id="issue_description" name="issue_description" rows="4"
+                        placeholder="Describe what happened at the EV charging station (error messages, kWh delivered, payment status)..." required>{{ form_data.issue_description if form_data else '' }}</textarea>
+            </div>
+            <div class="col-12 d-flex justify-content-end pt-2">
+              <button type="submit" class="btn btn-cp-primary px-4 py-2">
+                Submit &amp; Run AI Triage
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="cp-card mb-3">
+      <div class="cp-card-header">Demo Quick-Fill Scenarios</div>
+      <div class="cp-card-body d-grid gap-2">
+        <p class="small text-secondary mb-2">
+          Populate the form with realistic test fixtures for live academic demonstration:
+        </p>
+        <button type="button" class="btn btn-cp-outline text-start" onclick="fillDemoScenario('scenarioA')">
+          <strong class="d-block text-danger">Scenario A: Critical Payment Failure</strong>
+          <span class="small text-secondary">INR 500 captured, 0 kWh, Faulted charger</span>
+        </button>
+        <button type="button" class="btn btn-cp-outline text-start" onclick="fillDemoScenario('scenarioB')">
+          <strong class="d-block text-warning">Scenario B: Insufficient Evidence</strong>
+          <span class="small text-secondary">Unknown charger/session/payment records</span>
+        </button>
+        <button type="button" class="btn btn-cp-outline text-start" onclick="fillDemoScenario('slowCharging')">
+          <strong class="d-block text-info">Scenario C: Slow Charging (Thermal)</strong>
+          <span class="small text-secondary">60 kW DC throttled to 12 kW</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="cp-card">
+      <div class="cp-card-header">Simulated Reference Fixtures</div>
+      <div class="cp-card-body small">
+        <div class="cp-sim-banner mb-3">
+          Note: Diagnostics use local simulated JSON fixtures for OCPP 1.6, session telemetry, and payment records.
+        </div>
+        <ul class="list-unstyled mb-0 d-grid gap-2 cp-mono">
+          <li><span class="text-info">CHG-BLR-101</span> / SES-9001 / TXN-5001 <span class="text-secondary">(Faulted, 0 kWh)</span></li>
+          <li><span class="text-info">CHG-DEL-204</span> / SES-9002 / TXN-5002 <span class="text-secondary">(Offline)</span></li>
+          <li><span class="text-info">CHG-MUM-309</span> / SES-9003 / TXN-5003 <span class="text-secondary">(Slow / Thermal)</span></li>
+          <li><span class="text-info">CHG-HYD-412</span> / SES-9004 / TXN-5004 <span class="text-secondary">(GroundFault)</span></li>
+          <li><span class="text-info">CHG-CHN-608</span> / SES-9006 / TXN-5006 <span class="text-secondary">(Energy Mismatch)</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

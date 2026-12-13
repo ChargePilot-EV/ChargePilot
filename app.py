@@ -1,0 +1,424 @@
+"""Flask application entry point for ChargePilot – AI-Powered EV Ticket Resolution Agent."""
+
+import os
+import re
+import tempfile
+from typing import Optional
+
+from flask import Flask, flash, jsonify, redirect, render_template, request, session, url_for
+
+from acn_analytics import get_acn_analytics
+from acn_idle_analytics import get_deep_idle_analytics
+from acn_ingestion import import_acn_dataset
+from acn_ml import load_kwh_metrics, predict_session_kwh
+from action_engine import process_operator_decision
+from agents import ChargePilotOrchestrator
+from audit import log_audit_event
+from classifier import TicketClassifier, train_and_save_model, validate_issue_description
+from config import Config
+from database import (
+    create_ticket,
+    get_dashboard_metrics,
+    get_ticket_details,
+    init_db,
+    list_tickets,
+    update_ticket_status,
+)
+
+EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def create_app(test_config: Optional[dict] = None) -> Flask:
+    """Application factory for ChargePilot."""
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    if test_config:
+        app.config.update(test_config)
+
+    db_path = app.config["DATABASE_PATH"]
+    model_path = app.config["MODEL_PATH"]
+
+    init_db(db_path=db_path)
+
+    if not os.path.exists(model_path):
+        train_and_save_model(model_path=model_path)
+
+    classifier = TicketClassifier(model_path=model_path)
+    orchestrator = ChargePilotOrchestrator(
+        classifier=classifier,
+        db_path=db_path,
+        ocpp_path=app.config.get("OCPP_LOGS_PATH", Config.OCPP_LOGS_PATH),
+        sessions_path=app.config.get("SESSIONS_PATH", Config.SESSIONS_PATH),
+        payments_path=app.config.get("PAYMENTS_PATH", Config.PAYMENTS_PATH),
+    )
+
+    if not app.config.get("TESTING", False):
+        _seed_initial_tickets_if_empty(db_path, orchestrator)
+
+    @app.route("/", methods=["GET"])
+    def index():
+        """Driver-facing ticket intake form."""
+        return render_template("index.html")
+
+    @app.route("/submit-ticket", methods=["POST"])
+    def submit_ticket():
+        """Validate driver ticket submission, persist to SQLite, and run multi-agent pipeline."""
+        driver_name = (request.form.get("driver_name") or "").strip()
+        email = (request.form.get("email") or "").strip()
+        charger_id = (request.form.get("charger_id") or "").strip()
+        session_id = (request.form.get("session_id") or "").strip()
+        payment_tx_id = (request.form.get("payment_tx_id") or "").strip()
+        issue_description = (request.form.get("issue_description") or "").strip()
+
+        errors = []
+        if len(driver_name) < 2:
+            errors.append("Driver name must be at least 2 characters.")
+        elif len(driver_name) > 120:
+            errors.append("Driver name must not exceed 120 characters.")
+        if not EMAIL_REGEX.match(email):
+            errors.append("Please enter a valid email address.")
+        elif len(email) > 254:
+            errors.append("Email address must not exceed 254 characters.")
+        if not charger_id:
+            errors.append("Charger ID is required.")
+        elif len(charger_id) > 100:
+            errors.append("Charger ID must not exceed 100 characters.")
+        if not session_id:
+            errors.append("Charging Session ID is required.")
+        elif len(session_id) > 100:
+            errors.append("Charging Session ID must not exceed 100 characters.")
+        if not payment_tx_id:
+            errors.append("Payment Transaction ID is required.")
+        elif len(payment_tx_id) > 100:
+            errors.append("Payment Transaction ID must not exceed 100 characters.")
+        if len(issue_description) > 2000:
+            errors.append("Issue description must not exceed 2,000 characters.")
+        else:
+            issue_check = validate_issue_description(issue_description)
+            if not issue_check["is_valid"]:
+                errors.append(issue_check["reason"])
+
+        if errors:
+            for err in errors:
+                flash(err, "danger")
+            return render_template("index.html", form_data=request.form), 400
+
+        ticket_id = create_ticket(
+            driver_name=driver_name,
+            email=email,
+            charger_id=charger_id,
+            session_id=session_id,
+            payment_tx_id=payment_tx_id,
+            issue_description=issue_description,
+            db_path=db_path,
+        )
+        orchestrator.process_ticket(ticket_id)
+        return redirect(url_for("confirmation", ticket_id=ticket_id))
+
+    @app.route("/confirmation/<ticket_id>", methods=["GET"])
+    def confirmation(ticket_id: str):
+        """Display ticket submission confirmation and initial AI triage summary."""
+        ticket = get_ticket_details(ticket_id, db_path=db_path)
+        if not ticket:
+            flash(f"Ticket {ticket_id} not found.", "warning")
+            return redirect(url_for("index"))
+        return render_template("confirmation.html", ticket=ticket)
+
+    @app.route("/tickets", methods=["GET"])
+    def ticket_history():
+        """List all tickets with status, category, priority, and text filters."""
+        status = request.args.get("status", "All")
+        category = request.args.get("category", "All")
+        priority = request.args.get("priority", "All")
+        search = request.args.get("search", "")
+
+        tickets = list_tickets(
+            status=status,
+            category=category,
+            priority=priority,
+            search=search,
+            db_path=db_path,
+        )
+        return render_template(
+            "tickets.html",
+            tickets=tickets,
+            categories=Config.CATEGORIES,
+            selected_status=status,
+            selected_category=category,
+            selected_priority=priority,
+            search_query=search,
+        )
+
+    @app.route("/tickets/<ticket_id>", methods=["GET"])
+    def ticket_detail(ticket_id: str):
+        """Show complete diagnostic, multi-agent, KB retrieval, action, and audit details."""
+        ticket = get_ticket_details(ticket_id, db_path=db_path)
+        if not ticket:
+            flash(f"Ticket {ticket_id} not found.", "warning")
+            return redirect(url_for("ticket_history"))
+        return render_template("ticket_detail.html", ticket=ticket)
+
+    @app.route("/actions/<int:action_id>/decision", methods=["POST"])
+    def decide_action(action_id: int):
+        """Operator approval or rejection of a sensitive simulated action."""
+        decision = request.form.get("decision", "")
+        operator_name = request.form.get("operator_name", "EV Operations Lead")
+        note = request.form.get("note", "")
+
+        try:
+            updated = process_operator_decision(
+                action_id=action_id,
+                decision=decision,
+                operator_name=operator_name,
+                note=note,
+                db_path=db_path,
+            )
+        except ValueError as exc:
+            flash(str(exc), "danger")
+            return redirect(url_for("dashboard"))
+
+        if not updated:
+            flash("Action record not found.", "warning")
+            return redirect(url_for("dashboard"))
+
+        flash(
+            f"Action #{action_id} marked as {updated['approval_status']}.",
+            "success" if updated["approval_status"] == "Approved" else "warning",
+        )
+        return redirect(url_for("ticket_detail", ticket_id=updated["ticket_id"]))
+
+    @app.route("/tickets/<ticket_id>/status", methods=["POST"])
+    def change_ticket_status(ticket_id: str):
+        """Operator manual status update with audit trail entry."""
+        new_status = (request.form.get("status") or "").strip()
+        operator_name = (request.form.get("operator_name") or "EV Operations Lead").strip()
+        allowed = {"Open", "In Review", "Pending Approval", "Escalated", "Resolved", "Closed"}
+        if new_status not in allowed:
+            flash("Invalid ticket status.", "danger")
+            return redirect(url_for("ticket_detail", ticket_id=ticket_id))
+
+        update_ticket_status(ticket_id, new_status, db_path=db_path)
+        log_audit_event(
+            ticket_id=ticket_id,
+            event_type="STATUS_UPDATED",
+            actor=operator_name,
+            details=f"Operator updated ticket status to '{new_status}'.",
+            db_path=db_path,
+        )
+        flash(f"Ticket {ticket_id} status updated to {new_status}.", "success")
+        return redirect(url_for("ticket_detail", ticket_id=ticket_id))
+
+    @app.route("/dashboard", methods=["GET"])
+    def dashboard():
+        """Operator dashboard with KPIs, Chart.js visualizations, filters, and approval queue."""
+        status = request.args.get("status", "All")
+        category = request.args.get("category", "All")
+        priority = request.args.get("priority", "All")
+        search = request.args.get("search", "")
+
+        metrics = get_dashboard_metrics(db_path=db_path)
+        acn_analytics = get_acn_analytics(db_path=db_path)
+        idle_analytics = get_deep_idle_analytics(db_path=db_path)
+        kwh_metrics = load_kwh_metrics(app.config.get("KWH_METRICS_PATH", Config.KWH_METRICS_PATH))
+        acn_feedback = session.pop("acn_import_feedback", None)
+        tickets = list_tickets(
+            status=status,
+            category=category,
+            priority=priority,
+            search=search,
+            db_path=db_path,
+        )
+        return render_template(
+            "dashboard.html",
+            metrics=metrics,
+            acn_analytics=acn_analytics,
+            idle_analytics=idle_analytics,
+            kwh_metrics=kwh_metrics,
+            acn_feedback=acn_feedback,
+            tickets=tickets,
+            categories=Config.CATEGORIES,
+            selected_status=status,
+            selected_category=category,
+            selected_priority=priority,
+            search_query=search,
+        )
+
+    @app.route("/acn/import", methods=["POST"])
+    def import_acn():
+        """Import a downloaded Caltech ACN-Data JSON/CSV file or synthetic sample fixture."""
+        use_sample = request.form.get("use_sample") == "1"
+        if use_sample:
+            sample_path = app.config.get("ACN_SAMPLE_PATH", Config.ACN_SAMPLE_PATH)
+            summary = import_acn_dataset(
+                file_path=sample_path,
+                dataset_name="SYNTHETIC SAMPLE DATA (ACN-Data Schema Compatible)",
+                is_synthetic_sample=True,
+                db_path=db_path,
+            )
+            msg = (
+                f"Imported {summary['records_imported']} synthetic sample sessions "
+                f"(Duplicates skipped: {summary['duplicates_skipped']}, Invalid: {summary['invalid_skipped']})."
+            )
+            session["acn_import_feedback"] = {"category": "info", "message": msg}
+            return redirect(url_for("dashboard") + "#acn-analytics")
+
+        uploaded = request.files.get("acn_file")
+        if not uploaded or not uploaded.filename:
+            session["acn_import_feedback"] = {
+                "category": "warning",
+                "message": "Please choose an ACN-Data .json or .csv file to import.",
+            }
+            return redirect(url_for("dashboard") + "#acn-analytics")
+
+        ext = os.path.splitext(uploaded.filename)[1].lower()
+        if ext not in (".json", ".csv"):
+            session["acn_import_feedback"] = {
+                "category": "danger",
+                "message": "Unsupported file format. Please upload a .json or .csv ACN-Data export.",
+            }
+            return redirect(url_for("dashboard") + "#acn-analytics")
+
+        dataset_name = (request.form.get("dataset_name") or "Caltech ACN-Data (User Export)").strip()
+        tmp_fd, tmp_path = tempfile.mkstemp(suffix=ext)
+        os.close(tmp_fd)
+        try:
+            uploaded.save(tmp_path)
+            summary = import_acn_dataset(
+                file_path=tmp_path,
+                dataset_name=dataset_name,
+                is_synthetic_sample=False,
+                source_file_name=uploaded.filename,
+                db_path=db_path,
+            )
+            msg = (
+                f"ACN-Data import complete ({summary['source_file']}): {summary['records_imported']} imported, "
+                f"{summary['duplicates_skipped']} duplicates skipped, {summary['invalid_skipped']} invalid rejected."
+            )
+            session["acn_import_feedback"] = {
+                "category": "success" if summary["records_imported"] > 0 else "warning",
+                "message": msg,
+            }
+        except Exception as exc:
+            session["acn_import_feedback"] = {
+                "category": "danger",
+                "message": f"ACN-Data import failed: {exc}",
+            }
+        finally:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
+        return redirect(url_for("dashboard") + "#acn-analytics")
+
+    @app.route("/api/acn-analytics", methods=["GET"])
+    def api_acn_analytics():
+        """Return real-world ACN-Data analytics from SQLite as JSON."""
+        return jsonify(get_acn_analytics(db_path=db_path))
+
+    @app.route("/api/acn-phase2", methods=["GET"])
+    def api_acn_phase2():
+        """Return Phase 2 ML model metrics and deep idle-time analytics as JSON."""
+        return jsonify(
+            {
+                "idle_analytics": get_deep_idle_analytics(db_path=db_path),
+                "model_metrics": load_kwh_metrics(
+                    app.config.get("KWH_METRICS_PATH", Config.KWH_METRICS_PATH)
+                ),
+            }
+        )
+
+    @app.route("/acn/predict-kwh", methods=["POST"])
+    def api_predict_kwh():
+        """Predict expected kWhDelivered at session start using the saved best ML pipeline."""
+        payload = request.get_json(silent=True) or request.form
+        try:
+            hour = int(payload.get("connection_hour", 9))
+            dow = int(payload.get("day_of_week", 1))
+            month = int(payload.get("month", 1))
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid numeric time feature(s)."}), 400
+
+        if not (0 <= hour <= 23) or not (0 <= dow <= 6) or not (1 <= month <= 12):
+            return jsonify(
+                {
+                    "error": (
+                        "Out-of-range time parameter(s): connection_hour must be 0-23, "
+                        "day_of_week 0-6, and month 1-12."
+                    )
+                }
+            ), 400
+
+        station_id = (payload.get("station_id") or "").strip()
+        if not station_id:
+            return jsonify({"error": "station_id is required."}), 400
+        user_id = (payload.get("user_id") or "").strip() or None
+
+        try:
+            result = predict_session_kwh(
+                connection_hour=hour,
+                day_of_week=dow,
+                month=month,
+                station_id=station_id,
+                user_id=user_id,
+                model_path=app.config.get("KWH_MODEL_PATH", Config.KWH_MODEL_PATH),
+            )
+            return jsonify(result)
+        except FileNotFoundError as exc:
+            return jsonify({"error": str(exc)}), 503
+
+    @app.route("/api/metrics", methods=["GET"])
+    def api_metrics():
+        """Return live SQLite dashboard metrics as JSON."""
+        return jsonify(get_dashboard_metrics(db_path=db_path))
+
+    @app.route("/api/tickets/<ticket_id>", methods=["GET"])
+    def api_ticket_detail(ticket_id: str):
+        """Return full ticket JSON including diagnostics, resolution, and audit logs."""
+        ticket = get_ticket_details(ticket_id, db_path=db_path)
+        if not ticket:
+            return jsonify({"error": "Ticket not found"}), 404
+        return jsonify(ticket)
+
+    return app
+
+
+def _seed_initial_tickets_if_empty(
+    db_path: str, orchestrator: ChargePilotOrchestrator
+) -> None:
+    """Populate realistic sample EV tickets on first run so the dashboard is immediately useful."""
+    if list_tickets(db_path=db_path):
+        return
+
+    samples = [
+        (
+            "Aarav Sharma",
+            "aarav.sharma@evdriver.in",
+            "CHG-MUM-309",
+            "SES-9003",
+            "TXN-5003",
+            "Using the 60 kW DC fast charger at BKC Plaza but charging speed dropped to 10 kW due to slow charging.",
+        ),
+        (
+            "Priya Nair",
+            "priya.nair@evdriver.in",
+            "CHG-DEL-204",
+            "SES-9002",
+            "TXN-5002",
+            "Charger at Connaught Place Metro is completely offline and OCPP heartbeat is disconnected.",
+        ),
+        (
+            "Rohan Verma",
+            "rohan.verma@evdriver.in",
+            "CHG-PUN-505",
+            "SES-9005",
+            "TXN-5005",
+            "Where can I download the GST tax invoice for my completed charging session?",
+        ),
+    ]
+    for driver_name, email, charger_id, session_id, tx_id, desc in samples:
+        tid = create_ticket(driver_name, email, charger_id, session_id, tx_id, desc, db_path=db_path)
+        orchestrator.process_ticket(tid)
+
+
+if __name__ == "__main__":
+    application = create_app()
+    application.run(host="127.0.0.1", port=Config.PORT, debug=Config.DEBUG)

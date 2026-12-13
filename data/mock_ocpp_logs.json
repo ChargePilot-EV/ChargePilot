@@ -1,0 +1,120 @@
+{
+  "_meta": {
+    "description": "Simulated OCPP 1.6 charger telemetry and fault logs for ChargePilot academic prototype.",
+    "simulated": true
+  },
+  "CHG-BLR-101": {
+    "charger_id": "CHG-BLR-101",
+    "station_name": "Indiranagar 100ft Road Fast Hub",
+    "connector_id": 1,
+    "connector_type": "CCS2",
+    "rated_power_kw": 60.0,
+    "ocpp_version": "1.6J",
+    "ocpp_status": "Faulted",
+    "heartbeat_status": "Online",
+    "error_code": "EVCommunicationError",
+    "vendor_error_code": "OCPP-0x04",
+    "last_heartbeat": "2026-12-11T15:50:12Z",
+    "recent_events": [
+      "BootNotification: Accepted",
+      "Authorize: Accepted",
+      "StartTransaction: Failed (EVCommunicationError)",
+      "StatusNotification: Faulted"
+    ],
+    "simulated_source": true
+  },
+  "CHG-DEL-204": {
+    "charger_id": "CHG-DEL-204",
+    "station_name": "Connaught Place Metro Hub Bay 2",
+    "connector_id": 2,
+    "connector_type": "CCS2",
+    "rated_power_kw": 50.0,
+    "ocpp_version": "1.6J",
+    "ocpp_status": "Unavailable",
+    "heartbeat_status": "Offline",
+    "error_code": "WeakSignal",
+    "vendor_error_code": "NET-TIMEOUT-504",
+    "last_heartbeat": "2026-12-11T13:10:05Z",
+    "recent_events": [
+      "Heartbeat: Missed (4 consecutive intervals)",
+      "WebSocket: Disconnected (1006 Abnormal Closure)",
+      "StatusNotification: Unavailable"
+    ],
+    "simulated_source": true
+  },
+  "CHG-MUM-309": {
+    "charger_id": "CHG-MUM-309",
+    "station_name": "Bandra Kurla Complex Plaza Bay 1",
+    "connector_id": 1,
+    "connector_type": "CCS2",
+    "rated_power_kw": 60.0,
+    "max_power_kw": 12.0,
+    "ocpp_version": "1.6J",
+    "ocpp_status": "Available",
+    "heartbeat_status": "Online",
+    "error_code": "HighTemperature",
+    "vendor_error_code": "THERMAL-DERATE-78C",
+    "last_heartbeat": "2026-12-11T15:54:00Z",
+    "recent_events": [
+      "MeterValues: Power capped at 12.0 kW due to cabinet thermal derating",
+      "StatusNotification: Available"
+    ],
+    "simulated_source": true
+  },
+  "CHG-HYD-412": {
+    "charger_id": "CHG-HYD-412",
+    "station_name": "HITEC City Cyber Towers Bay 3",
+    "connector_id": 1,
+    "connector_type": "CCS2",
+    "rated_power_kw": 60.0,
+    "ocpp_version": "1.6J",
+    "ocpp_status": "Faulted",
+    "heartbeat_status": "Online",
+    "error_code": "GroundFailure",
+    "vendor_error_code": "LOCK-JAM-09",
+    "last_heartbeat": "2026-12-11T15:48:33Z",
+    "recent_events": [
+      "StatusNotification: Preparing",
+      "StatusNotification: Faulted (GroundFailure)",
+      "ConnectorLock: Jammed"
+    ],
+    "simulated_source": true
+  },
+  "CHG-PUN-505": {
+    "charger_id": "CHG-PUN-505",
+    "station_name": "Hinjewadi Phase 2 Tech Park",
+    "connector_id": 1,
+    "connector_type": "Type-2 AC",
+    "rated_power_kw": 22.0,
+    "ocpp_version": "1.6J",
+    "ocpp_status": "Available",
+    "heartbeat_status": "Online",
+    "error_code": "NoError",
+    "vendor_error_code": "NONE",
+    "last_heartbeat": "2026-12-11T15:55:10Z",
+    "recent_events": [
+      "StartTransaction: Accepted",
+      "StopTransaction: EVDisconnected",
+      "StatusNotification: Available"
+    ],
+    "simulated_source": true
+  },
+  "CHG-CHN-608": {
+    "charger_id": "CHG-CHN-608",
+    "station_name": "OMR Sholinganallur EV Hub",
+    "connector_id": 2,
+    "connector_type": "CCS2",
+    "rated_power_kw": 50.0,
+    "ocpp_version": "1.6J",
+    "ocpp_status": "Available",
+    "heartbeat_status": "Online",
+    "error_code": "PowerMeterFailure",
+    "vendor_error_code": "METER-DRIFT-12",
+    "last_heartbeat": "2026-12-11T15:51:44Z",
+    "recent_events": [
+      "MeterValues: Calibration drift detected",
+      "StopTransaction: Local"
+    ],
+    "simulated_source": true
+  }
+}
