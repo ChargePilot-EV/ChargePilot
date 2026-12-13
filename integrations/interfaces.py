@@ -57,7 +57,17 @@ class SimulatedOCPPConnector:
         self.ocpp_path = ocpp_path
 
     def get_charger_status(self, charger_id: str) -> Dict[str, Any]:
-        return fetch_ocpp_charger_logs(charger_id, ocpp_path=self.ocpp_path)
+        clean = str(charger_id or "").strip()
+        if not clean:
+            return {
+                "found": False,
+                "simulated": True,
+                "charger_id": "",
+                "ocpp_status": "Unknown",
+                "error_code": "InvalidInput",
+                "note": "Empty charger_id provided to OCPPConnector.",
+            }
+        return fetch_ocpp_charger_logs(clean, ocpp_path=self.ocpp_path)
 
 
 class SimulatedSessionProvider:
@@ -67,7 +77,17 @@ class SimulatedSessionProvider:
         self.sessions_path = sessions_path
 
     def get_session_telemetry(self, session_id: str) -> Dict[str, Any]:
-        return fetch_charging_session_telemetry(session_id, sessions_path=self.sessions_path)
+        clean = str(session_id or "").strip()
+        if not clean:
+            return {
+                "found": False,
+                "simulated": True,
+                "session_id": "",
+                "session_status": "Unknown",
+                "energy_delivered_kwh": None,
+                "note": "Empty session_id provided to SessionTelemetryProvider.",
+            }
+        return fetch_charging_session_telemetry(clean, sessions_path=self.sessions_path)
 
 
 class SimulatedPaymentProvider:
@@ -77,7 +97,17 @@ class SimulatedPaymentProvider:
         self.payments_path = payments_path
 
     def get_payment_record(self, payment_tx_id: str) -> Dict[str, Any]:
-        return fetch_payment_transaction_record(payment_tx_id, payments_path=self.payments_path)
+        clean = str(payment_tx_id or "").strip()
+        if not clean:
+            return {
+                "found": False,
+                "simulated": True,
+                "payment_tx_id": "",
+                "payment_status": "Unverified",
+                "amount_inr": None,
+                "note": "Empty payment_tx_id provided to PaymentGatewayProvider.",
+            }
+        return fetch_payment_transaction_record(clean, payments_path=self.payments_path)
 
 
 class SimulatedActionExecutor:
@@ -94,12 +124,19 @@ class SimulatedActionExecutor:
         note: str = "",
         idempotency_key: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
+        try:
+            aid = int(action_id)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("action_id must be a positive integer.") from exc
+        if aid <= 0:
+            raise ValueError("action_id must be a positive integer.")
         return process_operator_decision(
-            action_id=action_id,
+            action_id=aid,
             decision=decision,
             operator_name=operator_name,
             note=note,
             db_path=self.db_path,
+            idempotency_key=idempotency_key,
         )
 
 

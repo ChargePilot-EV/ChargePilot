@@ -270,8 +270,8 @@ Open `http://127.0.0.1:5000` in your browser (`/` for public Driver Intake, `/lo
 - **ML Scope:** `kWhDelivered` predictions are statistical estimates from plug-in metadata (no vehicle SoC, battery capacity, or requested energy) and have weak generalization for unseen users (`R² = -0.3700` on unseen chronological users; `-0.0861` on user-grouped split vs. `0.6331` on known returning users).
 
 ### Project Documentation & Status
-- **Project Status:** Feature-complete through **Phase K** (`71/71` pytest tests passing; `31/31` Playwright headless Edge browser QA checks passing). Ready for academic milestone evaluation and local/portfolio demonstration; see [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for production-readiness prerequisites.
-- **Release History (Phases G–K):** [CHANGELOG.md](CHANGELOG.md) — Waitress/Gunicorn WSGI & health probes (`fb1a634`), SQLite WAL & production `SECRET_KEY` guard (`517bb30`), UI polish & model caching (`77ca661`), Dual-Model ML & uncertainty guard (`74079a6`), and Explainable Charging Optimization (`93086de`).
+- **Project Status:** Feature-complete through **Phase O** (`81/81` pytest tests passing; `31/31` Playwright headless Edge browser QA checks passing across desktop, tablet, and mobile viewports). Ready for academic milestone evaluation and local/portfolio demonstration; see [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for production-readiness prerequisites.
+- **Release History (Phases G–O):** [CHANGELOG.md](CHANGELOG.md) — Waitress/Gunicorn WSGI & health probes (`fb1a634`), SQLite WAL & production `SECRET_KEY` guard (`517bb30`), UI polish & model caching (`77ca661`), Dual-Model ML (`74079a6`), Charging Optimization (`93086de`), Calibration & `userInputs` (`a3f0261`), Confidence Routing (`0adeed8`), and Phase O E2E Validation.
 - **Architecture Deep Dive:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **5–7 Minute Demo Script:** [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
 - **Calibration & Confidence Routing Report:** [docs/CALIBRATION_REPORT.md](docs/CALIBRATION_REPORT.md)

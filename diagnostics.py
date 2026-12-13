@@ -8,12 +8,12 @@ from config import Config
 
 
 def _load_json_fixture(path: str) -> Dict[str, Any]:
-    """Load a JSON fixture file, returning an empty dict if missing."""
+    """Load a JSON fixture file, returning an empty dict if missing or malformed."""
     try:
         with open(path, mode="r", encoding="utf-8") as f:
             data = json.load(f)
             return data if isinstance(data, dict) else {}
-    except FileNotFoundError:
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
         return {}
 
 

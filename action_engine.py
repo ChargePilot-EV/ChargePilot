@@ -121,6 +121,7 @@ def process_operator_decision(
     operator_name: str = "EV Operations Lead",
     note: str = "",
     db_path: Optional[str] = None,
+    idempotency_key: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """
     Approve or reject a pending sensitive action and record the decision in the audit log.
@@ -140,6 +141,8 @@ def process_operator_decision(
 
     if not existing_row:
         return None
+    if not existing_row["requires_approval"]:
+        raise ValueError("Action does not require human approval.")
     if existing_row["approval_status"] in ("Approved", "Rejected"):
         return dict(existing_row)
 
@@ -166,7 +169,11 @@ def process_operator_decision(
         event_type=event_type,
         actor=operator_name.strip() or "EV Operations Lead",
         details=f"{updated['action_label']} -> {new_status}.{sim_suffix}",
-        metadata={"action_id": action_id, "note": note.strip()},
+        metadata={
+            "action_id": action_id,
+            "note": note.strip(),
+            **({"idempotency_key": idempotency_key} if idempotency_key else {}),
+        },
         db_path=db_path,
     )
 

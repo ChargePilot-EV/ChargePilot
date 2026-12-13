@@ -2,7 +2,14 @@
 
 All notable releases of **ChargePilot – AI-Powered EV Ticket Resolution & Charging Analytics Platform** are documented below.
 
-## [Phase N] – Pending Commit
+## [Phase O] – Pending Commit
+### Added / Fixed
+- `diagnostics.py`: Hardened `_load_json_fixture()` to fail safely on `json.JSONDecodeError` and `OSError` in addition to `FileNotFoundError`.
+- `action_engine.py`: Added guard rejecting approvals/rejections on informational actions (`requires_approval = 0`) and persisted optional `idempotency_key` in audit metadata.
+- `integrations/interfaces.py`: Added empty-ID validation across `SimulatedOCPPConnector`, `SimulatedSessionProvider`, and `SimulatedPaymentProvider`, plus positive integer validation and `idempotency_key` forwarding in `SimulatedActionExecutor`.
+- `tests/test_phase_o_e2e.py`: Added 3 end-to-end tests covering all major ticket workflows, integration contracts/safe failure modes, idempotency, and fresh-DB reproducibility.
+
+## [Phase N] – `0adeed8`
 ### Added / Updated
 - `classifier.py`, `config.py`: Added configurable `High` (`>= 0.55`), `Medium` (`0.35–0.55`), and `Low` (`< 0.35` or margin `< 0.08`) confidence bands (`classify_confidence_band`), explicit `confidence_is_calibrated = False`, and leakage-free multiclass calibration diagnostics (`multiclass_brier_score = 0.5181`, `log_loss = 1.1636`, `expected_calibration_error = 0.5671`, 5-bin reliability diagram, per-class calibration, and 95% Wilson CI `[0.8615, 0.9381]`).
 - `agents.py`: Updated `EscalationAgent` and `ChargePilotOrchestrator` to route `Low`/ambiguous ML predictions to human review while preserving deterministic P1–P4 severity rules.
