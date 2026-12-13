@@ -142,11 +142,16 @@ def redis_rate_limit_record(
     try:
         pipe = client.pipeline()
         pipe.incr(user_rk)
-        pipe.expire(user_rk, int(window_seconds), nx=True)
+        pipe.ttl(user_rk)
         pipe.incr(ip_rk)
-        pipe.expire(ip_rk, int(window_seconds), nx=True)
+        pipe.ttl(ip_rk)
         res = pipe.execute()
-        return int(res[0])
+        u_count, u_ttl, _ip_count, ip_ttl = int(res[0]), int(res[1]), int(res[2]), int(res[3])
+        if u_count == 1 or u_ttl < 0:
+            client.expire(user_rk, int(window_seconds))
+        if _ip_count == 1 or ip_ttl < 0:
+            client.expire(ip_rk, int(window_seconds))
+        return u_count
     except (RedisError, OSError, ValueError, TypeError) as exc:
         logger.warning("Redis rate-limit record failed (%s); using in-memory fallback.", exc)
         return None

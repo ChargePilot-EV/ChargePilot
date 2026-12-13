@@ -30,6 +30,10 @@ class _FakeRedisPipeline:
         self.ops.append(("incr", key))
         return self
 
+    def ttl(self, key):
+        self.ops.append(("ttl", key))
+        return self
+
     def expire(self, key, ttl, nx=False):
         self.ops.append(("expire", key, ttl, nx))
         return self
@@ -41,6 +45,8 @@ class _FakeRedisPipeline:
                 val = int(self.store.get(op[1], 0)) + 1
                 self.store[op[1]] = str(val)
                 out.append(val)
+            elif op[0] == "ttl":
+                out.append(-1 if op[1] not in self.store else 300)
             elif op[0] == "expire":
                 out.append(True)
         return out
@@ -66,6 +72,9 @@ class _FakeRedis:
     def delete(self, key):
         self.store.pop(key, None)
         return 1
+
+    def expire(self, key, ttl):
+        return True
 
     def pipeline(self):
         return _FakeRedisPipeline(self.store)

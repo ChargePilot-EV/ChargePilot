@@ -118,7 +118,16 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     )
 
     if not app.config.get("TESTING", False):
-        if app.config.get("SECRET_KEY") == "chargepilot-dev-secret-change-in-production":
+        secret_val = str(app.config.get("SECRET_KEY") or "")
+        is_default_secret = (
+            secret_val == "chargepilot-dev-secret-change-in-production"
+            or len(secret_val) < 16
+        )
+        if is_default_secret:
+            if app.config.get("PRODUCTION_STRICT", False):
+                raise RuntimeError(
+                    "Production startup blocked: set a strong SECRET_KEY (>= 16 chars) in environment/.env."
+                )
             app.logger.warning(
                 "ChargePilot is using the default development SECRET_KEY. Set SECRET_KEY in .env before production use."
             )

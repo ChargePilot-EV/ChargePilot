@@ -60,6 +60,7 @@ class Config:
     TRUST_PROXY_COUNT = int(os.getenv("TRUST_PROXY_COUNT", "0"))
     CSP_ENABLED = os.getenv("CSP_ENABLED", "1") == "1"
     HSTS_ENABLED = os.getenv("HSTS_ENABLED", "0") == "1"
+    PRODUCTION_STRICT = os.getenv("FLASK_ENV", "").strip().lower() == "production" or os.getenv("PRODUCTION_STRICT", "0") == "1"
     DIAGNOSTIC_PROVIDER_MODE = (os.getenv("DIAGNOSTIC_PROVIDER_MODE") or "simulated").strip().lower()
 
     CATEGORIES = [

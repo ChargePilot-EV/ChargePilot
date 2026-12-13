@@ -16,12 +16,13 @@ def utc_now_iso() -> str:
 
 
 def get_connection(db_path: Optional[str] = None) -> sqlite3.Connection:
-    """Create a SQLite connection with row_factory set to sqlite3.Row."""
+    """Create a SQLite connection with row_factory, foreign keys, and busy timeout."""
     path = db_path or Config.DATABASE_PATH
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, timeout=30.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 30000;")
     return conn
 
 
@@ -29,6 +30,7 @@ def init_db(db_path: Optional[str] = None) -> None:
     """Initialize all ChargePilot database tables if they do not exist."""
     conn = get_connection(db_path)
     try:
+        conn.execute("PRAGMA journal_mode = WAL;")
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS tickets (
