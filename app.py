@@ -110,6 +110,18 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     def _load_user():
         load_authenticated_user(db_path=db_path)
 
+    @app.after_request
+    def _apply_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if getattr(g, "current_user", None) or request.path.startswith(
+            ("/login", "/logout", "/admin", "/tickets", "/dashboard", "/actions", "/acn", "/api")
+        ):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
     @app.context_processor
     def _inject_auth_context():
         user = getattr(g, "current_user", None)
@@ -526,7 +538,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         operator_name = get_actor_label(
             request.form.get("operator_name", "EV Operations Lead")
         )
-        note = request.form.get("note", "")
+        note = (request.form.get("note") or "").strip()[:500]
 
         try:
             updated = process_operator_decision(
@@ -554,6 +566,10 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     @roles_required("Admin", "Operator")
     def change_ticket_status(ticket_id: str):
         """Operator manual status update with audit trail entry."""
+        if not get_ticket_details(ticket_id, db_path=db_path):
+            flash(f"Ticket {ticket_id} not found.", "warning")
+            return redirect(url_for("ticket_history"))
+
         new_status = (request.form.get("status") or "").strip()
         operator_name = get_actor_label(
             (request.form.get("operator_name") or "EV Operations Lead").strip()

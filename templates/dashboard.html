@@ -766,6 +766,13 @@
     initPhase2Charts({{ idle_analytics.idle_distribution | tojson }}, {{ idle_analytics.hourly_idle | tojson }});
     {% endif %}
 
+    const escapeHtml = (str) => String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
     const predForm = document.getElementById("kwhPredictForm");
     const predResult = document.getElementById("kwhPredictResult");
     if (predForm && predResult) {
@@ -792,7 +799,7 @@
           });
           const data = await resp.json();
           if (!resp.ok) {
-            predResult.innerHTML = `<span class="text-danger">${data.error || "Prediction failed"}</span>`;
+            predResult.innerHTML = `<span class="text-danger">${escapeHtml(data.error || "Prediction failed")}</span>`;
           } else {
             const statusMap = {
               known_user: { label: "Known User", cls: "badge-status-resolved" },
@@ -801,12 +808,12 @@
             };
             const st = statusMap[data.user_status] || { label: "Estimate", cls: "badge-p3" };
             const warningBox = data.used_unknown_user_fallback
-              ? `<div class="alert alert-warning py-2 px-2 mt-2 mb-0 small"><strong>Limited Generalization Notice:</strong> ${data.confidence_note}</div>`
-              : `<div class="text-secondary mt-1">${data.confidence_note || ""}</div>`;
+              ? `<div class="alert alert-warning py-2 px-2 mt-2 mb-0 small"><strong>Limited Generalization Notice:</strong> ${escapeHtml(data.confidence_note)}</div>`
+              : `<div class="text-secondary mt-1">${escapeHtml(data.confidence_note || "")}</div>`;
             predResult.innerHTML = `
-              <div>Predicted Energy: <strong class="text-info cp-mono">${data.predicted_kwh} kWh</strong>
-              <span class="text-secondary">(${data.model_name}, user=${data.inputs.user_id})</span>
-              <span class="badge ${st.cls} ms-1">${st.label}</span></div>
+              <div>Predicted Energy: <strong class="text-info cp-mono">${escapeHtml(data.predicted_kwh)} kWh</strong>
+              <span class="text-secondary">(${escapeHtml(data.model_name)}, user=${escapeHtml(data.inputs.user_id)})</span>
+              <span class="badge ${st.cls} ms-1">${escapeHtml(st.label)}</span></div>
               ${warningBox}
             `;
           }

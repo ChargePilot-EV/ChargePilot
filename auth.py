@@ -19,12 +19,14 @@ MIN_PASSWORD_LENGTH = 8
 
 _RATE_LOCK = threading.Lock()
 _FAILED_ATTEMPTS: Dict[Tuple[str, str], List[float]] = {}
+_IP_ATTEMPTS: Dict[str, List[float]] = {}
 
 
 def clear_rate_limit_state() -> None:
     """Reset in-memory login rate-limit state (used in tests or after successful login)."""
     with _RATE_LOCK:
         _FAILED_ATTEMPTS.clear()
+        _IP_ATTEMPTS.clear()
 
 
 def is_rate_limited(
@@ -33,14 +35,18 @@ def is_rate_limited(
     max_attempts: int = 5,
     window_seconds: int = 300,
 ) -> bool:
-    """Return True if (ip, username) exceeded max failed attempts inside window_seconds."""
-    key = (ip_address or "unknown", (username or "").strip().lower())
+    """Return True if (ip, username) or overall IP exceeded failed attempt thresholds."""
+    ip_key = ip_address or "unknown"
+    key = (ip_key, (username or "").strip().lower())
     now = time.monotonic()
     cutoff = now - window_seconds
+    max_ip_attempts = max(max_attempts * 3, max_attempts)
     with _RATE_LOCK:
         recent = [ts for ts in _FAILED_ATTEMPTS.get(key, []) if ts >= cutoff]
         _FAILED_ATTEMPTS[key] = recent
-        return len(recent) >= max_attempts
+        ip_recent = [ts for ts in _IP_ATTEMPTS.get(ip_key, []) if ts >= cutoff]
+        _IP_ATTEMPTS[ip_key] = ip_recent
+        return len(recent) >= max_attempts or len(ip_recent) >= max_ip_attempts
 
 
 def record_failed_attempt(
@@ -49,13 +55,17 @@ def record_failed_attempt(
     window_seconds: int = 300,
 ) -> int:
     """Record a failed login timestamp and return current failure count in window."""
-    key = (ip_address or "unknown", (username or "").strip().lower())
+    ip_key = ip_address or "unknown"
+    key = (ip_key, (username or "").strip().lower())
     now = time.monotonic()
     cutoff = now - window_seconds
     with _RATE_LOCK:
         recent = [ts for ts in _FAILED_ATTEMPTS.get(key, []) if ts >= cutoff]
         recent.append(now)
         _FAILED_ATTEMPTS[key] = recent
+        ip_recent = [ts for ts in _IP_ATTEMPTS.get(ip_key, []) if ts >= cutoff]
+        ip_recent.append(now)
+        _IP_ATTEMPTS[ip_key] = ip_recent
         return len(recent)
 
 
@@ -71,6 +81,8 @@ def is_safe_redirect_url(target: Optional[str]) -> bool:
     if not target or not isinstance(target, str):
         return False
     cleaned = target.strip()
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        return False
     if not cleaned.startswith("/") or cleaned.startswith("//") or "\\" in cleaned:
         return False
     parsed = urlparse(cleaned)
