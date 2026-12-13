@@ -217,20 +217,55 @@ def build_pipeline() -> Pipeline:
     )
 
 
+def _compute_oof_calibration(
+    pipeline: Pipeline,
+    texts: List[str],
+    labels: List[str],
+    skf: StratifiedKFold,
+) -> Tuple[List[str], float, float, float]:
+    """Compute out-of-fold predictions, mean confidence, top-1 Brier score, and ECE."""
+    oof_probs = cross_val_predict(pipeline, texts, labels, cv=skf, method="predict_proba")
+    fitted_clone = Pipeline(pipeline.steps)
+    fitted_clone.fit(texts, labels)
+    pipe_classes = list(fitted_clone.classes_)
+    pred_indices = oof_probs.argmax(axis=1)
+    preds = [str(pipe_classes[idx]) for idx in pred_indices]
+    confs = oof_probs.max(axis=1)
+    correct = [1.0 if p == y else 0.0 for p, y in zip(preds, labels)]
+
+    mean_conf = round(float(confs.mean()), 4)
+    brier = round(float(sum((float(c) - y) ** 2 for c, y in zip(confs, correct)) / len(correct)), 4)
+    ece = 0.0
+    for lo, hi in [(0.0, 0.3), (0.3, 0.5), (0.5, 0.7), (0.7, 0.9), (0.9, 1.01)]:
+        bucket = [(float(c), y) for c, y in zip(confs, correct) if lo <= float(c) < hi]
+        if bucket:
+            b_acc = sum(y for _, y in bucket) / len(bucket)
+            b_conf = sum(c for c, _ in bucket) / len(bucket)
+            ece += (len(bucket) / len(correct)) * abs(b_acc - b_conf)
+    return preds, mean_conf, brier, round(ece, 4)
+
+
 def evaluate_classifier(csv_path: Optional[str] = None) -> Dict[str, Any]:
     """
     Run reproducible 5-fold Stratified Cross-Validation and return:
     accuracy, macro_f1, weighted_f1, per-category precision/recall/F1,
-    confusion matrix, confused-pair error analysis, and duplicate checks.
+    confusion matrix, calibration metrics, overfitting gap, confused pairs, and duplicate checks.
     """
     texts, labels = load_training_data(csv_path)
     classes = sorted(set(labels))
     pipeline = build_pipeline()
 
     skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-    preds = cross_val_predict(pipeline, texts, labels, cv=skf)
+    preds, mean_conf, top1_brier, ece = _compute_oof_calibration(pipeline, texts, labels, skf)
+
+    # Measure training-set accuracy explicitly alongside CV accuracy to surface overfitting gap
+    train_pipe = build_pipeline()
+    train_pipe.fit(texts, labels)
+    train_preds = train_pipe.predict(texts)
+    train_acc = round(float(accuracy_score(labels, train_preds)), 4)
 
     acc = round(float(accuracy_score(labels, preds)), 4)
+    overfitting_gap = round(train_acc - acc, 4)
     macro_f1 = round(float(f1_score(labels, preds, average="macro")), 4)
     weighted_f1 = round(float(f1_score(labels, preds, average="weighted")), 4)
     report_dict = classification_report(labels, preds, labels=classes, output_dict=True, zero_division=0)
@@ -258,8 +293,13 @@ def evaluate_classifier(csv_path: Optional[str] = None) -> Dict[str, Any]:
         "class_counts": dict(sorted(Counter(labels).items())),
         "cv_strategy": "5-fold StratifiedKFold (shuffle=True, random_state=42)",
         "accuracy": acc,
+        "train_accuracy": train_acc,
+        "overfitting_gap": overfitting_gap,
         "macro_f1": macro_f1,
         "weighted_f1": weighted_f1,
+        "oof_mean_confidence": mean_conf,
+        "top1_brier_score": top1_brier,
+        "expected_calibration_error": ece,
         "classification_report": report_dict,
         "confusion_matrix": cm,
         "top_confused_pairs": top_confused,
@@ -343,13 +383,16 @@ def compare_classifier_models(csv_path: Optional[str] = None) -> List[Dict[str, 
     ]
     results: List[Dict[str, Any]] = []
     for name, pipe in candidates:
-        preds = cross_val_predict(pipe, texts, labels, cv=skf)
+        preds, mean_conf, top1_brier, ece = _compute_oof_calibration(pipe, texts, labels, skf)
         results.append(
             {
                 "model": name,
                 "accuracy": round(float(accuracy_score(labels, preds)), 4),
                 "macro_f1": round(float(f1_score(labels, preds, average="macro")), 4),
                 "weighted_f1": round(float(f1_score(labels, preds, average="weighted")), 4),
+                "oof_mean_confidence": mean_conf,
+                "top1_brier_score": top1_brier,
+                "expected_calibration_error": ece,
             }
         )
     return results

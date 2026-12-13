@@ -114,6 +114,8 @@ ChargePilot separates **returning-user prediction** from **generalization predic
 
 | Model Tier / Split | Algorithm | `user_id` Included | MAE (kWh) | RMSE (kWh) | R² |
 | :--- | :--- | :--- | :---: | :---: | :---: |
+| **Request-Aware (Chronological, 2,540)** | **HistGradientBoostingRegressor** | **No (`userInputs`)** | **3.1237** | **5.1052** | **0.6600** |
+| Request-Aware (User-Grouped, 2,328) | LinearRegression / HistGB | No (`userInputs`) | 4.6635 / 4.8938 | 6.3998 / 6.6835 | 0.5413 / 0.4997 |
 | **Returning-User (Chronological, 2,540)** | **LinearRegression** | **Yes** | **3.3033** | **5.5854** | **0.5930** |
 | Returning-User (Known Users, 2,363) | LinearRegression | Yes | 3.0776 | 5.4256 | 0.6331 |
 | **Generalization (Chronological, 2,540)** | **ExtraTreesRegressor** | **No** | **6.2160** | **8.6528** | **0.0233** |
@@ -121,7 +123,7 @@ ChargePilot separates **returning-user prediction** from **generalization predic
 | Generalization (User-Grouped, 2,328) | GradientBoostingRegressor | No | 6.2118 | 9.8472 | -0.0861 |
 | Baseline (Chronological, 2,540) | DummyRegressor | No | 6.4354 | 8.8068 | -0.0117 |
 
-Including `user_id` reduced chronological holdout MAE by `2.9127 kWh` (`3.3033` vs `6.2160`), but unseen-user generalization remains limited (`R² = -0.3700` on 177 unseen chronological users; `R² = -0.0861` on user-grouped split) because plug-in metadata lacks vehicle SoC and requested energy.
+Including `user_id` reduced chronological holdout MAE by `2.9127 kWh` (`3.3033` vs `6.2160`), but unseen-user generalization without request inputs remains limited (`R² = -0.3700` on 177 unseen chronological users; `R² = -0.0861` on user-grouped split). When leakage-guarded plug-in `userInputs[0]` (`kWhRequested`, `milesRequested`, `minutesAvailable`, `modifiedAt <= doneChargingTime`) are supplied without `user_id`, generalization improves to `R² = 0.6600` chronological (`HistGradientBoostingRegressor`) and `R² = 0.5413` (`LinearRegression`) / `0.4997` (`HistGradientBoostingRegressor`) on user-grouped splits. Run `python evaluate_models.py` to reproduce all classifier and kWh metrics.
 
 ---
 

@@ -885,6 +885,22 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             return jsonify({"error": "station_id is required."}), 400
         user_id = (payload.get("user_id") or "").strip() or None
 
+        def _parse_opt_float(key: str):
+            raw_v = payload.get(key)
+            if raw_v is None or str(raw_v).strip() == "":
+                return None
+            val = float(raw_v)
+            if val < 0:
+                raise ValueError(f"{key} cannot be negative.")
+            return val
+
+        try:
+            kwh_req = _parse_opt_float("kwh_requested")
+            miles_req = _parse_opt_float("miles_requested")
+            min_avail = _parse_opt_float("minutes_available")
+        except (TypeError, ValueError) as exc:
+            return jsonify({"error": f"Invalid optional session-request input: {exc}"}), 400
+
         try:
             result = predict_session_kwh(
                 connection_hour=hour,
@@ -893,6 +909,9 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                 station_id=station_id,
                 user_id=user_id,
                 model_path=app.config.get("KWH_MODEL_PATH", Config.KWH_MODEL_PATH),
+                kwh_requested=kwh_req,
+                miles_requested=miles_req,
+                minutes_available=min_avail,
             )
             return jsonify(result)
         except FileNotFoundError as exc:

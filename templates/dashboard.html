@@ -643,9 +643,13 @@
                   {% endfor %}
                 </datalist>
               </div>
-              <div class="col-md-6">
+              <div class="col-md-4">
                 <label class="form-label">User ID (optional)</label>
                 <input type="text" class="form-control form-control-sm cp-mono" id="predUser" placeholder="e.g. 000000489 or blank">
+              </div>
+              <div class="col-md-2">
+                <label class="form-label">kWh Req. (opt.)</label>
+                <input type="number" step="0.1" min="0" class="form-control form-control-sm cp-mono" id="predKwhReq" placeholder="e.g. 12">
               </div>
               <div class="col-12 pt-1 d-grid">
                 <button type="submit" class="btn btn-cp-primary btn-sm">Predict Expected kWh</button>
@@ -971,7 +975,8 @@
               day_of_week: document.getElementById("predDow").value,
               month: document.getElementById("predMonth").value,
               station_id: document.getElementById("predStation").value,
-              user_id: document.getElementById("predUser").value
+              user_id: document.getElementById("predUser").value,
+              kwh_requested: document.getElementById("predKwhReq") ? document.getElementById("predKwhReq").value : ""
             })
           });
           const data = await resp.json();
@@ -984,7 +989,9 @@
               anonymous_unknown: { label: "Unknown-User Fallback", cls: "badge-p2" }
             };
             const st = statusMap[data.user_status] || { label: "Estimate", cls: "badge-p3" };
-            const tierLabel = data.model_tier === "returning_user" ? "Returning-User Model" : "Generalization Model";
+            const tierLabel = data.model_tier === "request_aware"
+              ? "Request-Aware Model"
+              : (data.model_tier === "returning_user" ? "Returning-User Model" : "Generalization Model");
             const relInfo = data.reliability_summary
               ? `<div class="text-secondary small mt-1">${escapeHtml(data.reliability_summary)}</div>`
               : "";

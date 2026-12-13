@@ -1,5 +1,5 @@
 {
-  "trained_at": "2026-12-13 16:41:57 UTC",
+  "trained_at": "2026-12-13 18:04:41 UTC",
   "total_real_sessions": 12699,
   "train_sessions": 10159,
   "test_sessions": 2540,
@@ -195,5 +195,125 @@
       "rmse": 8.744,
       "r2": 0.0026
     }
-  ]
+  ],
+  "user_inputs_evaluation": {
+    "total_sessions": 12699,
+    "sessions_with_user_inputs": 10732,
+    "best_chronological": {
+      "model": "HistGradientBoostingRegressor",
+      "include_user_id": false,
+      "include_user_inputs": true,
+      "mae": 3.1237,
+      "rmse": 5.1052,
+      "r2": 0.66
+    },
+    "best_user_grouped": {
+      "model": "LinearRegression",
+      "include_user_id": false,
+      "include_user_inputs": true,
+      "mae": 4.6635,
+      "rmse": 6.3998,
+      "r2": 0.5413
+    },
+    "chronological_models": [
+      {
+        "model": "DummyRegressor",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 6.4354,
+        "rmse": 8.8068,
+        "r2": -0.0117
+      },
+      {
+        "model": "LinearRegression",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 3.2676,
+        "rmse": 5.2459,
+        "r2": 0.641
+      },
+      {
+        "model": "RandomForestRegressor",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 3.2275,
+        "rmse": 5.4263,
+        "r2": 0.6159
+      },
+      {
+        "model": "ExtraTreesRegressor",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 3.1239,
+        "rmse": 5.1587,
+        "r2": 0.6528
+      },
+      {
+        "model": "GradientBoostingRegressor",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 3.159,
+        "rmse": 5.1925,
+        "r2": 0.6483
+      },
+      {
+        "model": "HistGradientBoostingRegressor",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 3.1237,
+        "rmse": 5.1052,
+        "r2": 0.66
+      }
+    ],
+    "user_grouped_models": [
+      {
+        "model": "DummyRegressor",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 6.2278,
+        "rmse": 9.8283,
+        "r2": -0.0819
+      },
+      {
+        "model": "LinearRegression",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 4.6635,
+        "rmse": 6.3998,
+        "r2": 0.5413
+      },
+      {
+        "model": "RandomForestRegressor",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 5.0509,
+        "rmse": 6.8842,
+        "r2": 0.4692
+      },
+      {
+        "model": "ExtraTreesRegressor",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 4.9306,
+        "rmse": 6.6382,
+        "r2": 0.5064
+      },
+      {
+        "model": "GradientBoostingRegressor",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 5.0122,
+        "rmse": 6.8598,
+        "r2": 0.4729
+      },
+      {
+        "model": "HistGradientBoostingRegressor",
+        "include_user_id": false,
+        "include_user_inputs": true,
+        "mae": 4.8938,
+        "rmse": 6.6835,
+        "r2": 0.4997
+      }
+    ]
+  }
 }

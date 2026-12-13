@@ -12,11 +12,12 @@ This document clearly separates **real historical data**, **statistical/ML estim
 
 ## 2. Machine Learning Limitations
 - **Start-of-Session Energy Predictor (`acn_ml.py`):**
-  - Uses only plug-in metadata (`connection_hour`, `day_of_week`, `is_weekend`, `month`, `station_id`, and `user_id` for known users). Vehicle battery capacity, state-of-charge (SoC), and requested energy are not available in ACN-Data.
-  - **Known Returning Users:** `LinearRegression` achieves `MAE = 3.0776 kWh`, `R² = 0.6331` on `2,363` known-user holdout sessions (`R² = 0.5930` overall chronological holdout).
-  - **Unseen Users (Generalization Path):** `ExtraTreesRegressor` (without `user_id`) achieves `MAE = 6.2160 kWh`, `R² = 0.0233` chronologically (`MAE = 4.5720`, `R² = -0.3700` on `177` unseen chronological users; `R² = -0.0861` on `2,328` user-grouped sessions). Predictions for unseen/anonymous users are therefore coarse priors and are flagged in the UI.
+  - Uses only plug-in metadata (`connection_hour`, `day_of_week`, `is_weekend`, `month`, `station_id`, and `user_id` for known users), plus optional driver-submitted `userInputs[0]` (`kWhRequested`, `milesRequested`, `minutesAvailable` with `modifiedAt <= doneChargingTime`). Vehicle battery capacity and SoC are not available in ACN-Data.
+  - **Request-Aware Generalization (with `userInputs[0]`, no `user_id`):** `HistGradientBoostingRegressor` achieves `MAE = 3.1237 kWh`, `R² = 0.6600` chronologically (`R² = 0.4997` user-grouped; `LinearRegression` `R² = 0.5413` user-grouped).
+  - **Known Returning Users (without `userInputs`):** `LinearRegression` achieves `MAE = 3.0776 kWh`, `R² = 0.6331` on `2,363` known-user holdout sessions (`R² = 0.5930` overall chronological holdout).
+  - **Unseen Users (without `userInputs` or `user_id`):** `ExtraTreesRegressor` achieves `MAE = 6.2160 kWh`, `R² = 0.0233` chronologically (`MAE = 4.5720`, `R² = -0.3700` on `177` unseen chronological users; `R² = -0.0861` on `2,328` user-grouped sessions). Predictions for unseen/anonymous users without request inputs are coarse priors and are flagged in the UI.
 - **Ticket Classifier (`classifier.py`):**
-  - Trained on `225` synthetic/curated EV support examples (`25` per category across `9` categories; `90.67%` 5-fold stratified CV accuracy). Real production deployment would require labeling real support tickets and periodic retraining.
+  - Trained on `225` synthetic/curated EV support examples (`25` per category across `9` categories; `90.67%` 5-fold stratified CV accuracy, `100.0%` training accuracy / `0.0933` overfitting gap, `0.3396` mean OOF top-1 confidence, `ECE = 0.5671`). Uncalibrated softmax probabilities on 9 classes are underconfident relative to CV accuracy; real production deployment would require labeling real support tickets and periodic retraining.
 
 ## 3. Charging Optimization Assumptions (`charging_optimizer.py`)
 - **No Live Availability or Utility Pricing:** `live_availability_verified` is always `False`. Congestion and utilization reflect historical ACN-Data patterns, not live charger occupancy.

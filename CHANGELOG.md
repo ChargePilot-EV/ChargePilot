@@ -2,6 +2,13 @@
 
 All notable releases of **ChargePilot – AI-Powered EV Ticket Resolution & Charging Analytics Platform** are documented below.
 
+## [Phase M] – Pending Commit
+### Added / Updated
+- `evaluate_models.py`: Reproducible evaluation runner reporting stratified CV accuracy, train-vs-CV overfitting gap, top-1 Brier score, Expected Calibration Error (ECE), and kWh model metrics.
+- `classifier.py`: Added `train_accuracy`, `overfitting_gap`, `oof_mean_confidence`, `top1_brier_score`, and `expected_calibration_error` to `evaluate_classifier()` and `compare_classifier_models()`, preserving `LogisticRegression(C=2.5)` (`0.9067` CV accuracy, `0.9069` Macro F1).
+- `acn_ml.py`, `app.py`, `templates/dashboard.html`: Added leakage-guarded `userInputs[0]` (`kWhRequested`, `milesRequested`, `minutesAvailable`, `modifiedAt <= doneChargingTime`) extraction and `request_aware_pipeline` (`HistGradientBoostingRegressor`, `R² = 0.6600` chronological, `R² = 0.4997`–`0.5413` user-grouped without `user_id`), plus optional `kwh_requested` support in `/acn/predict-kwh` and the dashboard Energy Predictor.
+- `tests/test_phase_m_ml.py`: Added 4 regression tests for calibration/overfitting metrics, `userInputs` target-leakage guard, 3-tier prediction routing, and reproducible evaluation.
+
 ## [Phase K] – `93086de`
 ### Added
 - `charging_optimizer.py`: Explainable, deterministic EV charging station & time-window optimization engine using historical Caltech ACN-Data (`is_synthetic_sample = 0`), idle-congestion ratios, active efficiency, and `predict_session_kwh()`.

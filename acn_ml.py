@@ -7,6 +7,7 @@ import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 import joblib
+import numpy as np
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import (
@@ -15,6 +16,7 @@ from sklearn.ensemble import (
     HistGradientBoostingRegressor,
     RandomForestRegressor,
 )
+from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GroupShuffleSplit
@@ -23,7 +25,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from acn_analytics import _to_local_datetime
 from acn_ingestion import parse_acn_timestamp
-from config import Config
+from config import BASE_DIR, Config
 from database import get_connection, init_db, utc_now_iso
 
 NUMERIC_FEATURES = ["connection_hour", "day_of_week", "is_weekend", "month"]
@@ -222,10 +224,171 @@ def _evaluate_models(
     return results, fitted
 
 
+def extract_user_input_ml_dataset(json_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """
+    Extract start-of-session features plus driver userInputs[0] (kWhRequested, milesRequested,
+    minutesAvailable) from an official ACN-Data JSON export.
+    Guards against target leakage by requiring userInputs[0].modifiedAt <= doneChargingTime.
+    """
+    target_path = json_path or os.path.join(BASE_DIR, "data", "acndata_sessions.json")
+    if not os.path.exists(target_path):
+        return []
+    with open(target_path, mode="r", encoding="utf-8") as f:
+        raw = json.load(f)
+    items = raw.get("_items", raw) if isinstance(raw, dict) else raw
+
+    records: List[Dict[str, Any]] = []
+    for it in items:
+        conn_dt = parse_acn_timestamp(it.get("connectionTime"))
+        kwh = it.get("kWhDelivered")
+        if conn_dt is None or kwh is None:
+            continue
+        done_dt = parse_acn_timestamp(it.get("doneChargingTime"))
+        ldt = _to_local_datetime(conn_dt, it.get("timezone"))
+        wd = ldt.weekday()
+        kwh_req = miles_req = min_avail = float("nan")
+        ui = it.get("userInputs")
+        if ui and isinstance(ui, list) and len(ui) > 0:
+            u0 = ui[0]
+            mod0 = parse_acn_timestamp(u0.get("modifiedAt"))
+            if done_dt is None or mod0 is None or mod0 <= done_dt:
+                if u0.get("kWhRequested") is not None:
+                    kwh_req = float(u0["kWhRequested"])
+                if u0.get("milesRequested") is not None:
+                    miles_req = float(u0["milesRequested"])
+                if u0.get("minutesAvailable") is not None:
+                    min_avail = float(u0["minutesAvailable"])
+
+        uid = str(it.get("userID")).strip() if it.get("userID") is not None else "UNKNOWN"
+        records.append(
+            {
+                "connection_time": conn_dt.strftime("%Y-%m-%d %H:%M:%S UTC"),
+                "connection_hour": ldt.hour,
+                "day_of_week": wd,
+                "is_weekend": 1 if wd >= 5 else 0,
+                "month": ldt.month,
+                "kwh_requested": kwh_req,
+                "miles_requested": miles_req,
+                "minutes_available": min_avail,
+                "station_id": str(it.get("stationID") or "UNKNOWN").strip(),
+                "user_id": uid,
+                "kwh_delivered": float(kwh),
+            }
+        )
+    records.sort(key=lambda r: r["connection_time"])
+    return records
+
+
+def _build_user_input_preprocessor() -> ColumnTransformer:
+    return ColumnTransformer(
+        transformers=[
+            (
+                "num",
+                Pipeline(
+                    [
+                        ("imputer", SimpleImputer(strategy="median", add_indicator=True)),
+                        ("scaler", StandardScaler()),
+                    ]
+                ),
+                [0, 1, 2, 3, 4, 5, 6],
+            ),
+            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), [7]),
+        ]
+    )
+
+
+def _records_to_ui_matrix(records: List[Dict[str, Any]]) -> Tuple[np.ndarray, np.ndarray]:
+    X = np.array(
+        [
+            [
+                r["connection_hour"],
+                r["day_of_week"],
+                r["is_weekend"],
+                r["month"],
+                r["kwh_requested"],
+                r["miles_requested"],
+                r["minutes_available"],
+                r["station_id"],
+            ]
+            for r in records
+        ],
+        dtype=object,
+    )
+    y = np.array([r["kwh_delivered"] for r in records], dtype=float)
+    return X, y
+
+
+def evaluate_user_input_models(json_path: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """
+    Evaluate leakage-guarded userInputs models (without user_id) on chronological
+    and user-grouped 80/20 splits.
+    """
+    records = extract_user_input_ml_dataset(json_path=json_path)
+    if len(records) < 20:
+        return None
+
+    train_recs, test_recs = chronological_split(records, train_ratio=0.80)
+    X_tr, y_tr = _records_to_ui_matrix(train_recs)
+    X_te, y_te = _records_to_ui_matrix(test_recs)
+
+    chrono_results: List[Dict[str, Any]] = []
+    fitted_pipes: Dict[str, Pipeline] = {}
+    for name, est in _candidate_estimators():
+        pipe = Pipeline([("preprocess", _build_user_input_preprocessor()), ("model", est)])
+        pipe.fit(X_tr, y_tr)
+        preds = np.maximum(0.0, pipe.predict(X_te))
+        chrono_results.append(
+            {
+                "model": name,
+                "include_user_id": False,
+                "include_user_inputs": True,
+                "mae": round(float(mean_absolute_error(y_te, preds)), 4),
+                "rmse": round(float(math.sqrt(mean_squared_error(y_te, preds))), 4),
+                "r2": round(float(r2_score(y_te, preds)), 4),
+            }
+        )
+        fitted_pipes[name] = pipe
+
+    best_chrono = min(chrono_results, key=lambda r: r["mae"])
+
+    gss = GroupShuffleSplit(n_splits=1, test_size=0.20, random_state=42)
+    g_tr_idx, g_te_idx = next(gss.split(records, groups=[r["user_id"] for r in records]))
+    X_g_tr, y_g_tr = _records_to_ui_matrix([records[i] for i in g_tr_idx])
+    X_g_te, y_g_te = _records_to_ui_matrix([records[i] for i in g_te_idx])
+
+    grouped_results: List[Dict[str, Any]] = []
+    for name, est in _candidate_estimators():
+        pipe = Pipeline([("preprocess", _build_user_input_preprocessor()), ("model", est)])
+        pipe.fit(X_g_tr, y_g_tr)
+        preds = np.maximum(0.0, pipe.predict(X_g_te))
+        grouped_results.append(
+            {
+                "model": name,
+                "include_user_id": False,
+                "include_user_inputs": True,
+                "mae": round(float(mean_absolute_error(y_g_te, preds)), 4),
+                "rmse": round(float(math.sqrt(mean_squared_error(y_g_te, preds))), 4),
+                "r2": round(float(r2_score(y_g_te, preds)), 4),
+            }
+        )
+    best_grouped = min(grouped_results, key=lambda r: r["mae"])
+
+    return {
+        "total_sessions": len(records),
+        "sessions_with_user_inputs": sum(1 for r in records if not math.isnan(r["kwh_requested"])),
+        "best_chronological": best_chrono,
+        "best_user_grouped": best_grouped,
+        "chronological_models": chrono_results,
+        "user_grouped_models": grouped_results,
+        "best_pipeline": fitted_pipes[best_chrono["model"]],
+    }
+
+
 def train_and_evaluate_kwh_models(
     db_path: Optional[str] = None,
     model_path: Optional[str] = None,
     metrics_path: Optional[str] = None,
+    acn_json_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Train and compare 4 regression models (with and without user_id) on chronological
@@ -306,6 +469,10 @@ def train_and_evaluate_kwh_models(
     os.makedirs(os.path.dirname(target_model_path), exist_ok=True)
     os.makedirs(os.path.dirname(target_metrics_path), exist_ok=True)
 
+    ui_eval = None
+    if acn_json_path is not None or db_path is None:
+        ui_eval = evaluate_user_input_models(json_path=acn_json_path)
+
     artifact = {
         "pipeline": generalization_pipe,
         "generalization_pipeline": generalization_pipe,
@@ -320,6 +487,12 @@ def train_and_evaluate_kwh_models(
         "known_stations": sorted(train_stations),
         "feature_columns": NUMERIC_FEATURES + ["station_id"],
     }
+    if ui_eval is not None:
+        artifact["request_aware_pipeline"] = ui_eval["best_pipeline"]
+        artifact["request_aware_model_name"] = ui_eval["best_chronological"]["model"]
+        artifact["request_aware_metrics"] = ui_eval["best_chronological"]
+        artifact["request_aware_grouped_metrics"] = ui_eval["best_user_grouped"]
+
     joblib.dump(artifact, target_model_path)
     clear_kwh_model_cache()
 
@@ -347,6 +520,10 @@ def train_and_evaluate_kwh_models(
         "models_with_user_id": res_with_user,
         "models_without_user_id": res_no_user,
     }
+    if ui_eval is not None:
+        summary["user_inputs_evaluation"] = {
+            k: v for k, v in ui_eval.items() if k != "best_pipeline"
+        }
 
     with open(target_metrics_path, mode="w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
@@ -370,6 +547,9 @@ def predict_session_kwh(
     station_id: str,
     user_id: Optional[str] = None,
     model_path: Optional[str] = None,
+    kwh_requested: Optional[float] = None,
+    miles_requested: Optional[float] = None,
+    minutes_available: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     Predict expected kWhDelivered at session start using the saved best regression pipeline.
@@ -402,8 +582,40 @@ def predict_session_kwh(
 
     gen_pipe: Optional[Pipeline] = artifact.get("generalization_pipeline")
     ret_pipe: Optional[Pipeline] = artifact.get("returning_user_pipeline")
+    req_pipe: Optional[Pipeline] = artifact.get("request_aware_pipeline")
 
-    if user_status == "known_user" and ret_pipe is not None:
+    has_request_inputs = any(
+        val is not None for val in (kwh_requested, miles_requested, minutes_available)
+    )
+
+    if has_request_inputs and req_pipe is not None:
+        pipe = req_pipe
+        model_name = artifact.get("request_aware_model_name", "HistGradientBoostingRegressor")
+        model_tier = "request_aware"
+        include_user = False
+        row_arr = np.array(
+            [
+                [
+                    hour,
+                    dow,
+                    is_wknd,
+                    mo,
+                    float(kwh_requested) if kwh_requested is not None else float("nan"),
+                    float(miles_requested) if miles_requested is not None else float("nan"),
+                    float(minutes_available) if minutes_available is not None else float("nan"),
+                    clean_station,
+                ]
+            ],
+            dtype=object,
+        )
+        req_metrics = artifact.get("request_aware_metrics") or {}
+        req_grp = artifact.get("request_aware_grouped_metrics") or {}
+        reliability_summary = (
+            f"Request-aware generalization model ({model_name}, chronological R2={req_metrics.get('r2')}, "
+            f"user-grouped R2={req_grp.get('r2')}) using session-start userInputs."
+        )
+        pred = max(0.0, float(pipe.predict(row_arr)[0]))
+    elif user_status == "known_user" and ret_pipe is not None:
         pipe = ret_pipe
         model_name = artifact.get("returning_user_model_name", artifact["model_name"])
         model_tier = "returning_user"
@@ -415,6 +627,7 @@ def predict_session_kwh(
             if ret_metrics
             else f"Returning-user model ({model_name})."
         )
+        pred = max(0.0, float(pipe.predict([row])[0]))
     elif gen_pipe is not None:
         pipe = gen_pipe
         model_name = artifact.get("generalization_model_name", artifact["model_name"])
@@ -427,6 +640,7 @@ def predict_session_kwh(
             if gen_metrics
             else f"Generalization model without user_id memorization ({model_name})."
         )
+        pred = max(0.0, float(pipe.predict([row])[0]))
     else:
         pipe = artifact["pipeline"]
         model_name = artifact["model_name"]
@@ -436,15 +650,20 @@ def predict_session_kwh(
         if include_user:
             row.append(clean_user)
         reliability_summary = f"Model ({model_name})."
+        pred = max(0.0, float(pipe.predict([row])[0]))
 
-    pred = max(0.0, float(pipe.predict([row])[0]))
-    used_unknown_fallback = user_status != "known_user"
+    used_unknown_fallback = user_status != "known_user" and model_tier != "request_aware"
     station_note = (
         " Unseen station ID: relying on temporal features only."
         if station_status == "unseen_station"
         else ""
     )
-    if user_status == "known_user":
+    if model_tier == "request_aware":
+        note = (
+            "Request-aware prediction: uses driver-submitted plug-in request fields (kWhRequested / milesRequested / minutesAvailable) "
+            "without user_id memorization. Statistical estimate only." + station_note
+        )
+    elif user_status == "known_user":
         note = (
             "Known returning user: prediction uses historical user, station, and temporal patterns. "
             "Statistical estimate only — not a guaranteed charging requirement." + station_note
