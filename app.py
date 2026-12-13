@@ -34,6 +34,7 @@ from acn_ml import load_kwh_metrics, predict_session_kwh
 from action_engine import process_operator_decision
 from agents import ChargePilotOrchestrator
 from audit import log_audit_event
+from charging_optimizer import clear_optimizer_cache, recommend_charging_plan
 from cache_backend import ping_redis
 from auth import (
     VALID_ROLES,
@@ -739,6 +740,10 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         acn_analytics = get_acn_analytics(db_path=db_path)
         idle_analytics = get_deep_idle_analytics(db_path=db_path)
         kwh_metrics = load_kwh_metrics(app.config.get("KWH_METRICS_PATH", Config.KWH_METRICS_PATH))
+        initial_optimization = recommend_charging_plan(
+            db_path=db_path,
+            model_path=app.config.get("KWH_MODEL_PATH", Config.KWH_MODEL_PATH),
+        )
         acn_feedback = session.pop("acn_import_feedback", None)
         tickets = list_tickets(
             status=status,
@@ -754,6 +759,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             acn_analytics=acn_analytics,
             idle_analytics=idle_analytics,
             kwh_metrics=kwh_metrics,
+            initial_optimization=initial_optimization,
             acn_feedback=acn_feedback,
             tickets=tickets,
             categories=Config.CATEGORIES,
@@ -777,6 +783,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                 is_synthetic_sample=True,
                 db_path=db_path,
             )
+            clear_optimizer_cache()
             msg = (
                 f"Imported {summary['records_imported']} synthetic sample sessions "
                 f"(Duplicates skipped: {summary['duplicates_skipped']}, Invalid: {summary['invalid_skipped']})."
@@ -812,6 +819,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                 source_file_name=uploaded.filename,
                 db_path=db_path,
             )
+            clear_optimizer_cache()
             msg = (
                 f"ACN-Data import complete ({summary['source_file']}): {summary['records_imported']} imported, "
                 f"{summary['duplicates_skipped']} duplicates skipped, {summary['invalid_skipped']} invalid rejected."
@@ -889,6 +897,34 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             return jsonify(result)
         except FileNotFoundError as exc:
             return jsonify({"error": str(exc)}), 503
+
+    @app.route("/api/optimize-charging", methods=["GET", "POST"])
+    @login_required
+    def api_optimize_charging():
+        """Return explainable EV charging station & time-window recommendations."""
+        if request.method == "POST":
+            payload = request.get_json(silent=True) or request.form
+        else:
+            payload = request.args
+
+        weights = payload.get("weights") if isinstance(payload, dict) else None
+        try:
+            result = recommend_charging_plan(
+                connection_hour=payload.get("connection_hour", 9),
+                day_of_week=payload.get("day_of_week", 1),
+                month=payload.get("month", 1),
+                station_id=payload.get("station_id"),
+                user_id=payload.get("user_id"),
+                tariff_per_kwh=payload.get("tariff_per_kwh"),
+                assumed_power_kw=payload.get("assumed_power_kw", 7.2),
+                weights=weights,
+                top_k=payload.get("top_k", 5),
+                db_path=db_path,
+                model_path=app.config.get("KWH_MODEL_PATH", Config.KWH_MODEL_PATH),
+            )
+            return jsonify(result)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
 
     @app.route("/api/metrics", methods=["GET"])
     @login_required

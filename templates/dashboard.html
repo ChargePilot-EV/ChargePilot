@@ -748,6 +748,171 @@
   </div>
   {% endif %}
 </section>
+
+<!-- Phase K: Intelligent EV Charging Optimization & Decision Intelligence -->
+<section id="charging-optimization" class="mt-4 pt-3 border-top border-secondary border-opacity-25">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+      <h2 class="h5 mb-1">Intelligent Charging Optimization</h2>
+      <div class="text-secondary small">
+        Explainable station &amp; charging-window recommendations from historical ACN-Data utilization, idle congestion, and ML energy demand.
+      </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% if initial_optimization and initial_optimization.has_historical_data %}
+        {% if initial_optimization.data_basis == 'synthetic_fallback' %}
+        <span class="badge badge-p2">Synthetic Sample Fallback</span>
+        {% else %}
+        <span class="badge badge-status-resolved">Historical ACN-Data Estimate</span>
+        {% endif %}
+      {% else %}
+      <span class="badge badge-p3">No Historical Data Fallback</span>
+      {% endif %}
+      <span class="badge bg-secondary bg-opacity-25 text-light border border-secondary border-opacity-50">Live Availability: Not Connected</span>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-4">
+      <div class="cp-card h-100">
+        <div class="cp-card-header">Optimization Parameters</div>
+        <div class="cp-card-body">
+          <form id="chargingOptForm" class="row g-2">
+            <div class="col-4">
+              <label class="form-label" for="optHour">Arrival Hour</label>
+              <input type="number" min="0" max="23" class="form-control form-control-sm" id="optHour" value="9" required>
+            </div>
+            <div class="col-4">
+              <label class="form-label" for="optDow">Day</label>
+              <select class="form-select form-select-sm" id="optDow">
+                <option value="0">Mon</option>
+                <option value="1" selected>Tue</option>
+                <option value="2">Wed</option>
+                <option value="3">Thu</option>
+                <option value="4">Fri</option>
+                <option value="5">Sat</option>
+                <option value="6">Sun</option>
+              </select>
+            </div>
+            <div class="col-4">
+              <label class="form-label" for="optMonth">Month</label>
+              <input type="number" min="1" max="12" class="form-control form-control-sm" id="optMonth" value="1" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="optStation">Preferred Station (optional)</label>
+              <input type="text" class="form-control form-control-sm cp-mono" id="optStation" list="acnStationList" placeholder="Any historical station">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="optUser">User ID (optional)</label>
+              <input type="text" class="form-control form-control-sm cp-mono" id="optUser" placeholder="e.g. 000000489 or blank">
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="optTariff">Configured Tariff / kWh (optional)</label>
+              <input type="number" step="0.01" min="0" class="form-control form-control-sm cp-mono" id="optTariff" placeholder="Leave blank if no tariff configured">
+            </div>
+            <div class="col-12 pt-2 d-grid">
+              <button type="submit" id="optSubmitBtn" class="btn btn-cp-primary btn-sm">Generate Optimization Plan</button>
+            </div>
+          </form>
+          <div class="small text-secondary mt-3">
+            Advisory engine only. Never executes charger resets, refunds, or live dispatch automatically.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <div id="chargingOptResult" class="cp-card h-100">
+        <div class="cp-card-header d-flex justify-content-between align-items-center">
+          <span>Recommended Charging Plan</span>
+          <span class="small text-secondary cp-mono" id="optBasisBadge">
+            {% if initial_optimization %}{{ initial_optimization.data_basis }}{% endif %}
+          </span>
+        </div>
+        <div class="cp-card-body" id="chargingOptBody">
+          {% if initial_optimization and initial_optimization.primary_recommendation %}
+          {% set p = initial_optimization.primary_recommendation %}
+          <div class="row g-3 mb-3">
+            <div class="col-6 col-md-3">
+              <div class="cp-kpi-card">
+                <div class="cp-kpi-label">Top Station</div>
+                <div class="cp-kpi-value fs-5 cp-mono text-info">{{ p.station_id }}</div>
+                <div class="small text-secondary">Score: {{ p.score }}/100</div>
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="cp-kpi-card">
+                <div class="cp-kpi-label">Suggested Window</div>
+                <div class="cp-kpi-value fs-5 cp-mono">{{ p.recommended_time_window }}</div>
+                <div class="small text-secondary">Local arrival window</div>
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="cp-kpi-card">
+                <div class="cp-kpi-label">Est. Energy / Duration</div>
+                <div class="cp-kpi-value fs-5 cp-mono">{{ p.predicted_kwh }} kWh</div>
+                <div class="small text-secondary">~{{ p.estimated_duration_minutes }} min (est.)</div>
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="cp-kpi-card">
+                <div class="cp-kpi-label">Congestion / Conf.</div>
+                <div class="cp-kpi-value fs-5">{{ p.expected_congestion_level }}</div>
+                <div class="small text-secondary">Conf: {{ (p.recommendation_confidence * 100)|round(0)|int }}%</div>
+              </div>
+            </div>
+          </div>
+          <p class="small mb-2">{{ p.explanation }}</p>
+          <div class="alert alert-info py-2 px-3 small mb-3">
+            <strong>Historical Estimate Disclaimer:</strong> {{ initial_optimization.live_disclaimer }}
+          </div>
+          {% if initial_optimization.alternative_stations %}
+          <div class="table-responsive mb-2">
+            <table class="table cp-table table-sm mb-0">
+              <thead>
+                <tr>
+                  <th>Alternative Station</th>
+                  <th>Window</th>
+                  <th>Score</th>
+                  <th>Est. kWh</th>
+                  <th>Est. Min</th>
+                  <th>Congestion</th>
+                  <th>Hist. Util.</th>
+                  <th>Conf.</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for alt in initial_optimization.alternative_stations %}
+                <tr>
+                  <td class="cp-mono text-info">{{ alt.station_id }}</td>
+                  <td class="cp-mono">{{ alt.recommended_time_window }}</td>
+                  <td class="cp-mono">{{ alt.score }}</td>
+                  <td class="cp-mono">{{ alt.predicted_kwh }}</td>
+                  <td class="cp-mono">{{ alt.estimated_duration_minutes }}</td>
+                  <td>{{ alt.expected_congestion_level }}</td>
+                  <td class="cp-mono">{% if alt.historical_utilization_pct is not none %}{{ alt.historical_utilization_pct }}%{% else %}N/A{% endif %}</td>
+                  <td class="cp-mono">{{ (alt.recommendation_confidence * 100)|round(0)|int }}%</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="small text-secondary">No alternative historical stations available in current dataset.</div>
+          {% endif %}
+          <ul class="small text-secondary mb-0 mt-2 ps-3">
+            {% for a in initial_optimization.assumptions %}
+            <li>{{ a }}</li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="text-secondary small">Submit optimization parameters to generate an explainable charging plan.</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 {% endblock %}
 
 {% block scripts %}
@@ -837,6 +1002,92 @@
           }
         } catch (err) {
           predResult.innerHTML = `<span class="text-danger">Network error during prediction.</span>`;
+        }
+      });
+    }
+
+    const optForm = document.getElementById("chargingOptForm");
+    const optBody = document.getElementById("chargingOptBody");
+    const optBtn = document.getElementById("optSubmitBtn");
+    const optBasisBadge = document.getElementById("optBasisBadge");
+    if (optForm && optBody) {
+      optForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        if (optBtn) {
+          optBtn.disabled = true;
+          optBtn.textContent = "Optimizing...";
+        }
+        optBody.innerHTML = `<div class="text-secondary small">Evaluating historical station utilization, congestion, and ML energy demand...</div>`;
+        try {
+          const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+          const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
+          const resp = await fetch("{{ url_for('api_optimize_charging') }}", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": csrfToken
+            },
+            body: JSON.stringify({
+              connection_hour: document.getElementById("optHour").value,
+              day_of_week: document.getElementById("optDow").value,
+              month: document.getElementById("optMonth").value,
+              station_id: document.getElementById("optStation").value,
+              user_id: document.getElementById("optUser").value,
+              tariff_per_kwh: document.getElementById("optTariff").value
+            })
+          });
+          const data = await resp.json();
+          if (!resp.ok) {
+            optBody.innerHTML = `<div class="alert alert-danger py-2 px-3 small mb-0">${escapeHtml(data.error || "Optimization failed")}</div>`;
+          } else {
+            if (optBasisBadge) {
+              optBasisBadge.textContent = data.data_basis || "";
+            }
+            const p = data.primary_recommendation;
+            const costLine = p.estimated_cost !== null && p.estimated_cost !== undefined
+              ? `<div>Est. Cost (Configured Tariff): <strong class="cp-mono text-info">${escapeHtml(p.estimated_cost)}</strong></div>`
+              : `<div class="text-secondary">Est. Cost: Not configured (no live utility tariff)</div>`;
+            const reqNote = data.requested_station_note
+              ? `<div class="alert alert-warning py-2 px-3 small mb-2">${escapeHtml(data.requested_station_note)}</div>`
+              : "";
+            const altRows = (data.alternative_stations || []).map((alt) => `
+              <tr>
+                <td class="cp-mono text-info">${escapeHtml(alt.station_id)}</td>
+                <td class="cp-mono">${escapeHtml(alt.recommended_time_window)}</td>
+                <td class="cp-mono">${escapeHtml(alt.score)}</td>
+                <td class="cp-mono">${escapeHtml(alt.predicted_kwh)}</td>
+                <td class="cp-mono">${escapeHtml(alt.estimated_duration_minutes)}</td>
+                <td>${escapeHtml(alt.expected_congestion_level)}</td>
+                <td class="cp-mono">${alt.historical_utilization_pct !== null && alt.historical_utilization_pct !== undefined ? escapeHtml(alt.historical_utilization_pct) + "%" : "N/A"}</td>
+                <td class="cp-mono">${Math.round((alt.recommendation_confidence || 0) * 100)}%</td>
+              </tr>
+            `).join("");
+            const altTable = altRows
+              ? `<div class="table-responsive mb-2"><table class="table cp-table table-sm mb-0"><thead><tr><th>Alternative Station</th><th>Window</th><th>Score</th><th>Est. kWh</th><th>Est. Min</th><th>Congestion</th><th>Hist. Util.</th><th>Conf.</th></tr></thead><tbody>${altRows}</tbody></table></div>`
+              : `<div class="small text-secondary mb-2">No alternative historical stations available.</div>`;
+            const assumptionsHtml = (data.assumptions || []).map((a) => `<li>${escapeHtml(a)}</li>`).join("");
+            optBody.innerHTML = `
+              ${reqNote}
+              <div class="row g-3 mb-3">
+                <div class="col-6 col-md-3"><div class="cp-kpi-card"><div class="cp-kpi-label">Top Station</div><div class="cp-kpi-value fs-5 cp-mono text-info">${escapeHtml(p.station_id)}</div><div class="small text-secondary">Score: ${escapeHtml(p.score)}/100</div></div></div>
+                <div class="col-6 col-md-3"><div class="cp-kpi-card"><div class="cp-kpi-label">Suggested Window</div><div class="cp-kpi-value fs-5 cp-mono">${escapeHtml(p.recommended_time_window)}</div><div class="small text-secondary">Local arrival window</div></div></div>
+                <div class="col-6 col-md-3"><div class="cp-kpi-card"><div class="cp-kpi-label">Est. Energy / Duration</div><div class="cp-kpi-value fs-5 cp-mono">${escapeHtml(p.predicted_kwh)} kWh</div><div class="small text-secondary">~${escapeHtml(p.estimated_duration_minutes)} min (est.)</div></div></div>
+                <div class="col-6 col-md-3"><div class="cp-kpi-card"><div class="cp-kpi-label">Congestion / Conf.</div><div class="cp-kpi-value fs-5">${escapeHtml(p.expected_congestion_level)}</div><div class="small text-secondary">Conf: ${Math.round((p.recommendation_confidence || 0) * 100)}%</div></div></div>
+              </div>
+              <p class="small mb-1">${escapeHtml(p.explanation)}</p>
+              <div class="small mb-2">${costLine}</div>
+              <div class="alert alert-info py-2 px-3 small mb-3"><strong>Historical Estimate Disclaimer:</strong> ${escapeHtml(data.live_disclaimer)}</div>
+              ${altTable}
+              <ul class="small text-secondary mb-0 mt-2 ps-3">${assumptionsHtml}</ul>
+            `;
+          }
+        } catch (err) {
+          optBody.innerHTML = `<div class="alert alert-danger py-2 px-3 small mb-0">Network error while generating optimization plan.</div>`;
+        } finally {
+          if (optBtn) {
+            optBtn.disabled = false;
+            optBtn.textContent = "Generate Optimization Plan";
+          }
         }
       });
     }

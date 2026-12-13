@@ -200,7 +200,7 @@ Open `http://127.0.0.1:5000` in your browser (`/` for Driver Intake, `/tickets` 
 - `GET /tickets/<ticket_id>`, `POST /actions/<action_id>/decision`, `POST /tickets/<ticket_id>/status` — Ticket Detail & Human Approval Controls (`Admin`/`Operator` only for mutations)
 - `GET /dashboard`, `POST /acn/import` — Operator Dashboard & ACN-Data Import (`Admin`/`Operator` only for imports)
 - `GET /admin/users`, `POST /admin/users/create`, `POST /admin/users/<id>/role`, `POST /admin/users/<id>/toggle-active` — Admin Account & RBAC Management
-- `GET /api/metrics`, `GET /api/tickets/<ticket_id>`, `GET /api/acn-analytics`, `GET /api/acn-phase2`, `POST /acn/predict-kwh` — Authenticated JSON APIs
+- `GET /api/metrics`, `GET /api/tickets/<ticket_id>`, `GET /api/acn-analytics`, `GET /api/acn-phase2`, `POST /acn/predict-kwh`, `GET/POST /api/optimize-charging` — Authenticated JSON APIs
 
 ---
 
@@ -239,12 +239,25 @@ Open `http://127.0.0.1:5000` in your browser (`/` for Driver Intake, `/tickets` 
 
 ---
 
-## 21. Known Limitations & Future Improvements
+## 21. Intelligent EV Charging Optimization (Phase K)
+
+- **Optimization Engine (`charging_optimizer.py`):** Evaluates candidate `(station_id, local_hour)` combinations using real Caltech ACN-Data (`is_synthetic_sample = 0` when imported, synthetic/empty fallback otherwise) and `predict_session_kwh()`.
+- **Configurable Scoring Weights:** Normalizes `utilization` (`0.25`), `congestion` (`0.30`), `demand` (`0.15`), `efficiency` (`0.15`), `tariff` (`0.05`), and `data_confidence` (`0.10`) into a deterministic `[0, 100]` score with `(station_id, hour)` tie-breaking.
+- **Documented Assumptions & Honest Boundaries:**
+  - Estimated charging duration assumes `7.2 kW` effective Level-2 AC delivery (`predicted_kwh / 7.2 kW * 60`).
+  - Estimated cost is computed **only** when a positive `tariff_per_kwh` is explicitly configured; otherwise `estimated_cost` is `null`.
+  - `live_availability_verified` is always `False` — congestion and utilization reflect historical ACN-Data arrival density and idle ratios, **not** live OCPP connector occupancy or utility tariffs.
+- **Agent Integration (`OptimizationAgent` in `agents.py`):** Consumes ticket diagnostics and historical ACN analytics during ticket processing to log an advisory `OPTIMIZATION_RECOMMENDED` event in `audit_logs`. It never executes charger resets, refunds, or physical/financial actions automatically.
+- **Phase K ML Generalization Check:** Evaluating additional session-start features (`hour_sin`/`hour_cos`, `space_id`, `site_id`, and non-leaky lagged `prior_station_avg_kwh`) yielded `R² = 0.0380` (`ExtraTreesRegressor`) chronologically vs. `0.0233`, but degraded user-grouped unseen-user generalization (`R² = -0.1055` for `ExtraTreesRegressor` and `-0.0923` for `GradientBoostingRegressor` vs. `DummyRegressor` `-0.0819`). Accordingly, the Phase J dual-model (`ExtraTreesRegressor` generalization + `LinearRegression` returning-user) is preserved without fabricating accuracy.
+
+---
+
+## 22. Known Limitations & Future Improvements
 
 ### Known Limitations
-- **Simulated Support Integrations:** OCPP 1.6 logs, session telemetry, payment records, refunds, and remote resets are simulated locally.
-- **In-Memory Rate Limiter & Analytics Cache:** Both the login rate limiter and Phase 1/2 analytics caches are process-local (use Redis/shared store for multi-worker production).
-- **ML Scope:** `kWhDelivered` predictions are statistical estimates from plug-in metadata (no vehicle SoC or battery capacity) and have weak generalization for unseen users (`R² = -0.9113` on unseen users vs. `0.6331` on known users).
+- **Simulated Support Integrations:** OCPP 1.6 logs, session telemetry, payment records, refunds, remote resets, and live charger availability are simulated locally or omitted (`live_availability_verified = False`).
+- **In-Memory Rate Limiter & Analytics Cache:** Both the login rate limiter and Phase 1/2/K caches are process-local by default (configure `REDIS_URL` for multi-worker shared state).
+- **ML Scope:** `kWhDelivered` predictions are statistical estimates from plug-in metadata (no vehicle SoC, battery capacity, or requested energy) and have weak generalization for unseen users (`R² = -0.3700` on unseen chronological users; `-0.0861` on user-grouped split vs. `0.6331` on known returning users).
 
 ### Future Improvements
 - Integrate live OCPP 1.6/2.0.1 CSMS WebSocket backends and payment gateway webhooks behind the existing diagnostic interface.

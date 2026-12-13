@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 
 from action_engine import determine_and_record_actions
 from audit import log_audit_event
+from charging_optimizer import recommend_charging_plan
 from classifier import TicketClassifier
 from config import Config
 from database import (
@@ -257,6 +258,58 @@ class EscalationAgent:
         }
 
 
+class OptimizationAgent:
+    """
+    Advisory charging optimization agent that consumes ticket diagnostics and
+    historical ACN-Data analytics to suggest alternative stations/time windows.
+    Never executes charger resets, refunds, or physical/financial actions.
+    """
+
+    name = "OptimizationAgent"
+
+    def __init__(self, db_path: Optional[str] = None, model_path: Optional[str] = None) -> None:
+        self.db_path = db_path
+        self.model_path = model_path
+
+    def run(
+        self,
+        ticket_data: Dict[str, Any],
+        diagnostic_result: Dict[str, Any],
+        classification: Dict[str, Any],
+        connection_hour: int = 9,
+        day_of_week: int = 1,
+        month: int = 1,
+        tariff_per_kwh: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        plan = recommend_charging_plan(
+            connection_hour=connection_hour,
+            day_of_week=day_of_week,
+            month=month,
+            station_id=ticket_data.get("charger_id"),
+            tariff_per_kwh=tariff_per_kwh,
+            top_k=3,
+            db_path=self.db_path,
+            model_path=self.model_path,
+        )
+        primary = plan["primary_recommendation"]
+        ocpp_status = (diagnostic_result.get("ocpp_status") or "Unknown").lower()
+        category = classification.get("category", "General EV Support")
+        advisory_reason = (
+            f"Advisory only (no physical/financial execution): for {category} "
+            f"(OCPP status: {ocpp_status}), top historical alternative is "
+            f"{primary['station_id']} during {primary['recommended_time_window']} "
+            f"(score {primary['score']}/100, congestion {primary['expected_congestion_level']})."
+        )
+        return {
+            "agent": self.name,
+            "advisory_only": True,
+            "auto_executed": False,
+            "requires_human_approval": True,
+            "advisory_summary": advisory_reason,
+            "plan": plan,
+        }
+
+
 class ChargePilotOrchestrator:
     """
     Coordinates the complete EV ticket resolution workflow:
@@ -286,6 +339,7 @@ class ChargePilotOrchestrator:
         self.resolution_agent = ResolutionAgent()
         self.validation_agent = ValidationAgent()
         self.escalation_agent = EscalationAgent()
+        self.optimization_agent = OptimizationAgent(db_path=self.db_path)
 
     def process_ticket(self, ticket_id: str) -> Dict[str, Any]:
         """Execute all pipeline stages and five agents for an existing ticket_id."""
@@ -450,6 +504,30 @@ class ChargePilotOrchestrator:
             diagnostic_result=diagnostic_result,
             escalated=escalation["escalated"],
             escalation_reason=escalation["escalation_reason"],
+            db_path=self.db_path,
+        )
+
+        # Advisory Charging Optimization (read-only recommendation; never executes physical/financial actions)
+        opt_advisory = self.optimization_agent.run(
+            ticket_data=ticket,
+            diagnostic_result=diagnostic_result,
+            classification=classification,
+        )
+        log_audit_event(
+            ticket_id=ticket_id,
+            event_type="OPTIMIZATION_RECOMMENDED",
+            actor=self.optimization_agent.name,
+            details=opt_advisory["advisory_summary"],
+            metadata={
+                "advisory_only": True,
+                "auto_executed": False,
+                "data_basis": opt_advisory["plan"]["data_basis"],
+                "live_availability_verified": False,
+                "primary_station": opt_advisory["plan"]["primary_recommendation"]["station_id"],
+                "recommended_time_window": opt_advisory["plan"]["primary_recommendation"]["recommended_time_window"],
+                "score": opt_advisory["plan"]["primary_recommendation"]["score"],
+                "recommendation_confidence": opt_advisory["plan"]["primary_recommendation"]["recommendation_confidence"],
+            },
             db_path=self.db_path,
         )
 
