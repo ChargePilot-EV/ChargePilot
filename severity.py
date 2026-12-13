@@ -168,7 +168,7 @@ def assign_priority(
             }
 
     # Guard: uncertain ML classification should not silently default to Low (P4)
-    if classification_confidence is not None and float(classification_confidence) < 0.30:
+    if classification_confidence is not None and float(classification_confidence) < 0.35:
         return {
             "priority": "P3",
             "priority_label": PRIORITY_LABELS["P3"],

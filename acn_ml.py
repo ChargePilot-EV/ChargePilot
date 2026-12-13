@@ -9,7 +9,12 @@ from typing import Any, Dict, List, Optional, Tuple
 import joblib
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyRegressor
-from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
+from sklearn.ensemble import (
+    ExtraTreesRegressor,
+    GradientBoostingRegressor,
+    HistGradientBoostingRegressor,
+    RandomForestRegressor,
+)
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GroupShuffleSplit
@@ -140,21 +145,13 @@ def build_preprocessor(include_user_id: bool = True) -> ColumnTransformer:
     return ColumnTransformer(
         transformers=[
             ("num", StandardScaler(), num_indices),
-            ("cat", OneHotEncoder(handle_unknown="ignore"), cat_indices),
+            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), cat_indices),
         ]
     )
 
 
-def _evaluate_models(
-    train_records: List[Dict[str, Any]],
-    test_records: List[Dict[str, Any]],
-    include_user_id: bool,
-) -> Tuple[List[Dict[str, Any]], Dict[str, Pipeline]]:
-    """Train and evaluate all four regression algorithms on the chronological split."""
-    X_train, y_train = _records_to_matrix(train_records, include_user_id=include_user_id)
-    X_test, y_test = _records_to_matrix(test_records, include_user_id=include_user_id)
-
-    candidates = [
+def _candidate_estimators() -> List[Tuple[str, Any]]:
+    return [
         ("DummyRegressor", DummyRegressor(strategy="mean")),
         ("LinearRegression", LinearRegression()),
         (
@@ -164,17 +161,39 @@ def _evaluate_models(
             ),
         ),
         (
+            "ExtraTreesRegressor",
+            ExtraTreesRegressor(
+                n_estimators=80, max_depth=12, min_samples_leaf=3, random_state=42, n_jobs=-1
+            ),
+        ),
+        (
             "GradientBoostingRegressor",
             GradientBoostingRegressor(
                 n_estimators=100, max_depth=4, learning_rate=0.08, random_state=42
             ),
         ),
+        (
+            "HistGradientBoostingRegressor",
+            HistGradientBoostingRegressor(
+                max_iter=120, max_depth=5, learning_rate=0.08, random_state=42
+            ),
+        ),
     ]
+
+
+def _evaluate_models(
+    train_records: List[Dict[str, Any]],
+    test_records: List[Dict[str, Any]],
+    include_user_id: bool,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Pipeline]]:
+    """Train and evaluate all candidate regression algorithms on a train/test split."""
+    X_train, y_train = _records_to_matrix(train_records, include_user_id=include_user_id)
+    X_test, y_test = _records_to_matrix(test_records, include_user_id=include_user_id)
 
     results: List[Dict[str, Any]] = []
     fitted: Dict[str, Pipeline] = {}
 
-    for name, estimator in candidates:
+    for name, estimator in _candidate_estimators():
         pipe = Pipeline(
             [
                 ("preprocess", build_preprocessor(include_user_id=include_user_id)),
@@ -230,29 +249,32 @@ def train_and_evaluate_kwh_models(
     best_with_user = min(res_with_user, key=lambda r: r["mae"])
     best_no_user = min(res_no_user, key=lambda r: r["mae"])
 
+    returning_pipe = pipes_with_user[best_with_user["model"]]
+    generalization_pipe = pipes_no_user[best_no_user["model"]]
+
     if best_with_user["mae"] <= best_no_user["mae"]:
         best_entry = best_with_user
-        best_pipe = pipes_with_user[best_with_user["model"]]
     else:
         best_entry = best_no_user
-        best_pipe = pipes_no_user[best_no_user["model"]]
 
     train_users = {r["user_id"] for r in train_records}
+    train_stations = {r["station_id"] for r in train_records}
     unseen_test_users = sum(1 for r in test_records if r["user_id"] not in train_users)
 
-    # Disaggregated known-user vs unseen-user holdout metrics for best model
-    X_test_best, y_test_best = _records_to_matrix(
-        test_records, include_user_id=best_entry["include_user_id"]
-    )
-    preds_best = [max(0.0, float(p)) for p in best_pipe.predict(X_test_best)]
+    # Disaggregated known-user (returning_pipe) vs unseen-user (generalization_pipe) holdout metrics
+    X_test_ret, y_test_all = _records_to_matrix(test_records, include_user_id=True)
+    X_test_gen, _ = _records_to_matrix(test_records, include_user_id=False)
+    preds_ret = [max(0.0, float(p)) for p in returning_pipe.predict(X_test_ret)]
+    preds_gen = [max(0.0, float(p)) for p in generalization_pipe.predict(X_test_gen)]
+
     known_idx = [i for i, r in enumerate(test_records) if r["user_id"] in train_users]
     unseen_idx = [i for i, r in enumerate(test_records) if r["user_id"] not in train_users]
 
-    def _subset_metrics(indices: List[int]) -> Dict[str, Any]:
+    def _subset_metrics(indices: List[int], pred_vec: List[float]) -> Dict[str, Any]:
         if len(indices) < 2:
             return {"count": len(indices), "mae": None, "rmse": None, "r2": None}
-        yt = [y_test_best[i] for i in indices]
-        yp = [preds_best[i] for i in indices]
+        yt = [y_test_all[i] for i in indices]
+        yp = [pred_vec[i] for i in indices]
         return {
             "count": len(indices),
             "mae": round(float(mean_absolute_error(yt, yp)), 4),
@@ -263,26 +285,20 @@ def train_and_evaluate_kwh_models(
     # User-grouped split honesty benchmark (zero user overlap between train & test)
     unique_user_groups = {r["user_id"] for r in records}
     user_grouped_split: Dict[str, Any] = {"count": 0, "mae": None, "rmse": None, "r2": None}
+    user_grouped_models: List[Dict[str, Any]] = []
     if len(unique_user_groups) >= 2:
         gss = GroupShuffleSplit(n_splits=1, test_size=0.20, random_state=42)
         g_tr_idx, g_te_idx = next(gss.split(records, groups=[r["user_id"] for r in records]))
         g_tr = [records[i] for i in g_tr_idx]
         g_te = [records[i] for i in g_te_idx]
-        X_g_tr, y_g_tr = _records_to_matrix(g_tr, include_user_id=True)
-        X_g_te, y_g_te = _records_to_matrix(g_te, include_user_id=True)
-        g_pipe = Pipeline(
-            [
-                ("preprocess", build_preprocessor(include_user_id=True)),
-                ("model", LinearRegression()),
-            ]
-        )
-        g_pipe.fit(X_g_tr, y_g_tr)
-        g_preds = [max(0.0, float(p)) for p in g_pipe.predict(X_g_te)]
+        user_grouped_models, _ = _evaluate_models(g_tr, g_te, include_user_id=False)
+        best_grouped = min(user_grouped_models, key=lambda r: r["mae"])
         user_grouped_split = {
             "count": len(g_te),
-            "mae": round(float(mean_absolute_error(y_g_te, g_preds)), 4),
-            "rmse": round(float(math.sqrt(mean_squared_error(y_g_te, g_preds))), 4),
-            "r2": round(float(r2_score(y_g_te, g_preds)), 4),
+            "model": best_grouped["model"],
+            "mae": best_grouped["mae"],
+            "rmse": best_grouped["rmse"],
+            "r2": best_grouped["r2"],
         }
 
     target_model_path = model_path or Config.KWH_MODEL_PATH
@@ -291,14 +307,21 @@ def train_and_evaluate_kwh_models(
     os.makedirs(os.path.dirname(target_metrics_path), exist_ok=True)
 
     artifact = {
-        "pipeline": best_pipe,
-        "model_name": best_entry["model"],
-        "include_user_id": best_entry["include_user_id"],
+        "pipeline": generalization_pipe,
+        "generalization_pipeline": generalization_pipe,
+        "generalization_model_name": best_no_user["model"],
+        "generalization_metrics": best_no_user,
+        "returning_user_pipeline": returning_pipe,
+        "returning_user_model_name": best_with_user["model"],
+        "returning_user_metrics": best_with_user,
+        "model_name": best_no_user["model"],
+        "include_user_id": False,
         "known_users": sorted(train_users - {"UNKNOWN"}),
-        "feature_columns": NUMERIC_FEATURES
-        + (["station_id", "user_id"] if best_entry["include_user_id"] else ["station_id"]),
+        "known_stations": sorted(train_stations),
+        "feature_columns": NUMERIC_FEATURES + ["station_id"],
     }
     joblib.dump(artifact, target_model_path)
+    clear_kwh_model_cache()
 
     summary = {
         "trained_at": utc_now_iso(),
@@ -309,9 +332,12 @@ def train_and_evaluate_kwh_models(
         "test_date_range": f"{test_records[0]['connection_time']} -> {test_records[-1]['connection_time']}",
         "unseen_test_user_sessions": unseen_test_users,
         "best_model": best_entry,
-        "known_user_metrics": _subset_metrics(known_idx),
-        "unseen_user_metrics": _subset_metrics(unseen_idx),
+        "generalization_model": best_no_user,
+        "returning_user_model": best_with_user,
+        "known_user_metrics": _subset_metrics(known_idx, preds_ret),
+        "unseen_user_metrics": _subset_metrics(unseen_idx, preds_gen),
         "user_grouped_split": user_grouped_split,
+        "user_grouped_models": user_grouped_models,
         "user_id_ablation": {
             "best_with_user_id": best_with_user,
             "best_without_user_id": best_no_user,
@@ -351,8 +377,6 @@ def predict_session_kwh(
     """
     path = model_path or Config.KWH_MODEL_PATH
     artifact = _load_kwh_artifact(path)
-    pipe: Pipeline = artifact["pipeline"]
-    include_user = bool(artifact["include_user_id"])
 
     hour = max(0, min(23, int(connection_hour)))
     dow = max(0, min(6, int(day_of_week)))
@@ -361,12 +385,8 @@ def predict_session_kwh(
     clean_station = str(station_id or "").strip() or "UNKNOWN"
     clean_user = str(user_id).strip() if user_id is not None and str(user_id).strip() != "" else "UNKNOWN"
 
-    row = [hour, dow, is_wknd, mo, clean_station]
-    if include_user:
-        row.append(clean_user)
-
-    pred = max(0.0, float(pipe.predict([row])[0]))
     known_users_set = set(artifact.get("known_users") or [])
+    known_stations_set = set(artifact.get("known_stations") or [])
     if clean_user == "UNKNOWN":
         user_status = "anonymous_unknown"
     elif known_users_set and clean_user in known_users_set:
@@ -374,29 +394,82 @@ def predict_session_kwh(
     else:
         user_status = "unseen_user"
 
+    station_status = (
+        "known_station"
+        if (not known_stations_set or clean_station in known_stations_set)
+        else "unseen_station"
+    )
+
+    gen_pipe: Optional[Pipeline] = artifact.get("generalization_pipeline")
+    ret_pipe: Optional[Pipeline] = artifact.get("returning_user_pipeline")
+
+    if user_status == "known_user" and ret_pipe is not None:
+        pipe = ret_pipe
+        model_name = artifact.get("returning_user_model_name", artifact["model_name"])
+        model_tier = "returning_user"
+        include_user = True
+        row = [hour, dow, is_wknd, mo, clean_station, clean_user]
+        ret_metrics = artifact.get("returning_user_metrics") or {}
+        reliability_summary = (
+            f"Returning-user model ({model_name}, chronological holdout MAE={ret_metrics.get('mae')}, R2={ret_metrics.get('r2')})."
+            if ret_metrics
+            else f"Returning-user model ({model_name})."
+        )
+    elif gen_pipe is not None:
+        pipe = gen_pipe
+        model_name = artifact.get("generalization_model_name", artifact["model_name"])
+        model_tier = "generalization"
+        include_user = False
+        row = [hour, dow, is_wknd, mo, clean_station]
+        gen_metrics = artifact.get("generalization_metrics") or {}
+        reliability_summary = (
+            f"Generalization model without user_id memorization ({model_name}, holdout MAE={gen_metrics.get('mae')}, R2={gen_metrics.get('r2')})."
+            if gen_metrics
+            else f"Generalization model without user_id memorization ({model_name})."
+        )
+    else:
+        pipe = artifact["pipeline"]
+        model_name = artifact["model_name"]
+        include_user = bool(artifact.get("include_user_id", True))
+        model_tier = "returning_user" if include_user else "generalization"
+        row = [hour, dow, is_wknd, mo, clean_station]
+        if include_user:
+            row.append(clean_user)
+        reliability_summary = f"Model ({model_name})."
+
+    pred = max(0.0, float(pipe.predict([row])[0]))
     used_unknown_fallback = user_status != "known_user"
+    station_note = (
+        " Unseen station ID: relying on temporal features only."
+        if station_status == "unseen_station"
+        else ""
+    )
     if user_status == "known_user":
         note = (
             "Known returning user: prediction uses historical user, station, and temporal patterns. "
-            "Statistical estimate only — not a guaranteed charging requirement."
+            "Statistical estimate only — not a guaranteed charging requirement." + station_note
         )
     elif user_status == "unseen_user":
         note = (
-            "Unseen user fallback: this user ID was not in the training set, so prediction relies on "
-            "station and temporal patterns only (unseen-user generalization is weak; R2 < 0). "
-            "Statistical estimate only — not a guaranteed charging requirement."
+            "Unseen user fallback: routed to the generalization model (no user_id memorization), "
+            "relying on station and temporal patterns only (unseen-user R2 is near zero). "
+            "Statistical estimate only — not a guaranteed charging requirement." + station_note
         )
     else:
         note = (
-            "Anonymous/unknown user fallback: prediction relies on station and temporal patterns only, "
-            "so accuracy is lower. Statistical estimate only — not a guaranteed charging requirement."
+            "Anonymous/unknown user fallback: routed to the generalization model (no user_id memorization), "
+            "relying on station and temporal patterns only. Statistical estimate only — not a guaranteed charging requirement."
+            + station_note
         )
     return {
         "predicted_kwh": round(pred, 2),
-        "model_name": artifact["model_name"],
+        "model_name": model_name,
+        "model_tier": model_tier,
         "include_user_id": include_user,
         "user_status": user_status,
+        "station_status": station_status,
         "used_unknown_user_fallback": used_unknown_fallback,
+        "reliability_summary": reliability_summary,
         "confidence_note": note,
         "inputs": {
             "connection_hour": hour,

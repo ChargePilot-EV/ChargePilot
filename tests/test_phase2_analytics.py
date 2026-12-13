@@ -122,12 +122,12 @@ def test_ml_chronological_split_no_leakage_and_four_models(phase2_env):
     assert summary["total_real_sessions"] == 30
 
     model_names = {m["model"] for m in summary["models_with_user_id"]}
-    assert model_names == {
+    assert {
         "DummyRegressor",
         "LinearRegression",
         "RandomForestRegressor",
         "GradientBoostingRegressor",
-    }
+    }.issubset(model_names)
     for m in summary["models_with_user_id"] + summary["models_without_user_id"]:
         assert m["mae"] >= 0.0
         assert m["rmse"] >= 0.0

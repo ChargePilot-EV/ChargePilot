@@ -819,13 +819,19 @@
               anonymous_unknown: { label: "Unknown-User Fallback", cls: "badge-p2" }
             };
             const st = statusMap[data.user_status] || { label: "Estimate", cls: "badge-p3" };
-            const warningBox = data.used_unknown_user_fallback
+            const tierLabel = data.model_tier === "returning_user" ? "Returning-User Model" : "Generalization Model";
+            const relInfo = data.reliability_summary
+              ? `<div class="text-secondary small mt-1">${escapeHtml(data.reliability_summary)}</div>`
+              : "";
+            const warningBox = (data.used_unknown_user_fallback || data.station_status === "unseen_station")
               ? `<div class="alert alert-warning py-2 px-2 mt-2 mb-0 small"><strong>Limited Generalization Notice:</strong> ${escapeHtml(data.confidence_note)}</div>`
               : `<div class="text-secondary mt-1">${escapeHtml(data.confidence_note || "")}</div>`;
             predResult.innerHTML = `
               <div>Predicted Energy: <strong class="text-info cp-mono">${escapeHtml(data.predicted_kwh)} kWh</strong>
               <span class="text-secondary">(${escapeHtml(data.model_name)}, user=${escapeHtml(data.inputs.user_id)})</span>
-              <span class="badge ${st.cls} ms-1">${escapeHtml(st.label)}</span></div>
+              <span class="badge ${st.cls} ms-1">${escapeHtml(st.label)}</span>
+              <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 ms-1">${escapeHtml(tierLabel)}</span></div>
+              ${relInfo}
               ${warningBox}
             `;
           }

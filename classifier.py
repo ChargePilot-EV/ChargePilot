@@ -8,6 +8,7 @@ from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
 import joblib
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -18,9 +19,14 @@ from sklearn.metrics import (
 )
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.naive_bayes import ComplementNB
 from sklearn.pipeline import Pipeline
+from sklearn.svm import LinearSVC
 
 from config import Config
+
+UNCERTAINTY_CONFIDENCE_THRESHOLD = 0.35
+UNCERTAINTY_MARGIN_THRESHOLD = 0.08
 
 LOW_INFO_PHRASES = {
     "hi",
@@ -262,6 +268,93 @@ def evaluate_classifier(csv_path: Optional[str] = None) -> Dict[str, Any]:
     }
 
 
+def compare_classifier_models(csv_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Compare candidate text classifiers + calibrated variants using 5-fold StratifiedKFold."""
+    texts, labels = load_training_data(csv_path)
+    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    candidates = [
+        (
+            "TF-IDF + LogisticRegression",
+            build_pipeline(),
+        ),
+        (
+            "TF-IDF + Calibrated(LogisticRegression)",
+            Pipeline(
+                [
+                    (
+                        "tfidf",
+                        TfidfVectorizer(
+                            ngram_range=(1, 2), sublinear_tf=True, max_features=4000
+                        ),
+                    ),
+                    (
+                        "clf",
+                        CalibratedClassifierCV(
+                            LogisticRegression(
+                                max_iter=1000,
+                                C=2.5,
+                                class_weight="balanced",
+                                random_state=42,
+                            ),
+                            cv=3,
+                            method="sigmoid",
+                        ),
+                    ),
+                ]
+            ),
+        ),
+        (
+            "TF-IDF + Calibrated(LinearSVC)",
+            Pipeline(
+                [
+                    (
+                        "tfidf",
+                        TfidfVectorizer(
+                            ngram_range=(1, 2), sublinear_tf=True, max_features=4000
+                        ),
+                    ),
+                    (
+                        "clf",
+                        CalibratedClassifierCV(
+                            LinearSVC(
+                                C=1.0, class_weight="balanced", random_state=42
+                            ),
+                            cv=3,
+                            method="sigmoid",
+                        ),
+                    ),
+                ]
+            ),
+        ),
+        (
+            "TF-IDF + ComplementNB",
+            Pipeline(
+                [
+                    (
+                        "tfidf",
+                        TfidfVectorizer(
+                            ngram_range=(1, 2), sublinear_tf=True, max_features=4000
+                        ),
+                    ),
+                    ("clf", ComplementNB(alpha=0.5)),
+                ]
+            ),
+        ),
+    ]
+    results: List[Dict[str, Any]] = []
+    for name, pipe in candidates:
+        preds = cross_val_predict(pipe, texts, labels, cv=skf)
+        results.append(
+            {
+                "model": name,
+                "accuracy": round(float(accuracy_score(labels, preds)), 4),
+                "macro_f1": round(float(f1_score(labels, preds, average="macro")), 4),
+                "weighted_f1": round(float(f1_score(labels, preds, average="weighted")), 4),
+            }
+        )
+    return results
+
+
 def train_and_save_model(
     csv_path: Optional[str] = None,
     model_path: Optional[str] = None,
@@ -325,10 +418,30 @@ class TicketClassifier:
             cls: round(float(p), 4)
             for cls, p in sorted(zip(classes, probs), key=lambda x: x[1], reverse=True)
         }
+        sorted_probs = sorted(probs, reverse=True)
         best_idx = int(probs.argmax())
+        best_conf = round(float(probs[best_idx]), 4)
+        margin = (
+            round(float(sorted_probs[0] - sorted_probs[1]), 4)
+            if len(sorted_probs) >= 2
+            else best_conf
+        )
+        is_uncertain = (
+            best_conf < UNCERTAINTY_CONFIDENCE_THRESHOLD
+            or margin < UNCERTAINTY_MARGIN_THRESHOLD
+        )
+        uncertainty_note = (
+            f"Uncertain ML classification (confidence={best_conf:.2f}, margin={margin:.2f}); "
+            "diagnostic evidence and human review should take precedence."
+            if is_uncertain
+            else ""
+        )
         return {
             "category": classes[best_idx],
-            "confidence": round(float(probs[best_idx]), 4),
+            "confidence": best_conf,
+            "confidence_margin": margin,
+            "is_uncertain": is_uncertain,
+            "uncertainty_note": uncertainty_note,
             "probabilities": prob_map,
             "needs_more_info": False,
             "validation_reason": "",
