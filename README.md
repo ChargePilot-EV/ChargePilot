@@ -21,6 +21,7 @@ EV charging networks face two operational bottlenecks:
 ## 3. Key Features
 
 - **Driver Intake & Validation (`/`, `/submit-ticket`):** Generates unique `CP-YYYYMMDD-XXXXXX` ticket IDs and persists submissions in SQLite.
+- **Authentication, RBAC & CSRF (`auth.py`, `Flask-WTF`):** Operator login/logout, Werkzeug password hashing, login rate limiting, 3 roles (`Admin`, `Operator`, `Viewer`), `HttpOnly`/`SameSite` session cookies, `flask create-admin` CLI bootstrap, and `security_audit_logs`, while keeping Driver Intake (`/`, `/submit-ticket`, `/confirmation/<id>`) public.
 - **ML Ticket Classification (`classifier.py`):** TF-IDF (`ngram_range=(1, 2)`) + Logistic Regression across 9 EV support categories (including `Authentication Failure`), persisted via `joblib`.
 - **Ticket History & Safe CSV Export (`/tickets`, `/tickets/export`):** Search across ticket ID, driver, email, charger, and description; filter by status, category, priority, and time range (`All Time`, `Last 24 Hours`, `Last 48 Hours`, `Last 7 Days`); export filtered results as formula-safe CSV.
 - **Deterministic Priority Triage (`severity.py`):** Assigns `P1`–`P4` with safety/mismatch triggers and an insufficient-evidence guard.
@@ -192,24 +193,42 @@ Open `http://127.0.0.1:5000` in your browser (`/` for Driver Intake, `/tickets` 
 - **Scenario C (Slow Charging / Thermal):** `CHG-MUM-309` / `SES-9003` / `TXN-5003` — `Slow Charging`, `P3`, thermal derating (`HighTemperature`).
 
 ### Key Routes & API Endpoints
-- `GET /`, `POST /submit-ticket` — Driver Ticket Intake & 5-Agent Triage
-- `GET /confirmation/<ticket_id>` — Submission Confirmation
-- `GET /tickets`, `GET /tickets/export` — Ticket History (search, status/category/priority/`24h`/`48h`/`7d` filters) & CSV export
-- `GET /tickets/<ticket_id>`, `POST /actions/<action_id>/decision`, `POST /tickets/<ticket_id>/status` — Ticket Detail & Human Approval Controls
-- `GET /dashboard`, `POST /acn/import` — Operator Dashboard & ACN-Data Import
-- `GET /api/metrics`, `GET /api/tickets/<ticket_id>`, `GET /api/acn-analytics`, `GET /api/acn-phase2`, `POST /acn/predict-kwh` — JSON APIs
+- `GET /`, `POST /submit-ticket`, `GET /confirmation/<ticket_id>` — Public Driver Ticket Intake & Confirmation (CSRF protected, no login required)
+- `GET /login`, `POST /login`, `POST /logout` — Rate-limited Operator Login & Session-Invalidating Logout
+- `GET /tickets`, `GET /tickets/export` — Protected Ticket History & Safe CSV Export (`24h`/`48h`/`7d` + search/status/category/priority)
+- `GET /tickets/<ticket_id>`, `POST /actions/<action_id>/decision`, `POST /tickets/<ticket_id>/status` — Ticket Detail & Human Approval Controls (`Admin`/`Operator` only for mutations)
+- `GET /dashboard`, `POST /acn/import` — Operator Dashboard & ACN-Data Import (`Admin`/`Operator` only for imports)
+- `GET /admin/users`, `POST /admin/users/create`, `POST /admin/users/<id>/role`, `POST /admin/users/<id>/toggle-active` — Admin Account & RBAC Management
+- `GET /api/metrics`, `GET /api/tickets/<ticket_id>`, `GET /api/acn-analytics`, `GET /api/acn-phase2`, `POST /acn/predict-kwh` — Authenticated JSON APIs
 
 ---
 
-## 19. Known Limitations & Future Improvements
+## 19. Authentication, RBAC & Security Configuration (Phase E)
+
+- **Roles & Permissions:**
+  - **Admin:** Full access — manage operator accounts/roles (`/admin/users`), view security audit logs, manage tickets/ACN imports, approve/reject actions.
+  - **Operator:** View tickets/dashboard/analytics, update ticket statuses, approve/reject sensitive actions, import ACN datasets.
+  - **Viewer:** Read-only access to tickets, dashboard, analytics, and kWh predictions (mutation endpoints return `403`).
+- **Bootstrap Initial Admin (Flask CLI):**
+  ```powershell
+  .\.venv\Scripts\flask.exe --app app create-admin
+  ```
+  Prompts securely for `--username` and masked `--password` (min 8 chars). No default admin credentials are hardcoded or auto-created.
+- **CSRF & Session Security:**
+  - `Flask-WTF` `CSRFProtect` is enabled on all `POST` forms and AJAX `fetch()` requests (`X-CSRFToken`).
+  - `SESSION_COOKIE_HTTPONLY = True`, `SESSION_COOKIE_SAMESITE = Lax`, configurable `SESSION_LIFETIME_MINUTES=60`, and login rate limiting (`5` failed attempts per `300s` per IP+username).
+  - For HTTPS production deployment, set `SESSION_COOKIE_SECURE=1`, `FLASK_DEBUG=0`, and a strong random `SECRET_KEY` in `.env` (never commit `.env`).
+
+---
+
+## 20. Known Limitations & Future Improvements
 
 ### Known Limitations
 - **Simulated Support Integrations:** OCPP 1.6 logs, session telemetry, payment records, refunds, and remote resets are simulated locally.
-- **No Auth / CSRF:** Designed for local academic evaluation; add operator authentication/RBAC and Flask-WTF CSRF protection before public deployment.
+- **In-Memory Rate Limiter & Analytics Cache:** Both the login rate limiter and Phase 1/2 analytics caches are process-local (use Redis/shared store for multi-worker production).
 - **ML Scope:** `kWhDelivered` predictions are statistical estimates from plug-in metadata (no vehicle SoC or battery capacity) and have weak generalization for unseen users (`R² = -0.9113` on unseen users vs. `0.6331` on known users).
-- **In-Memory Analytics Cache:** Bounded LRU caches (max 8 entries) per process, invalidated automatically on new ACN imports.
 
 ### Future Improvements
 - Integrate live OCPP 1.6/2.0.1 CSMS WebSocket backends and payment gateway webhooks behind the existing diagnostic interface.
 - Upgrade SOP retrieval from TF-IDF to sentence-embedding vector search.
-- Add operator authentication, RBAC, and Flask-WTF CSRF protection for production deployment.
+- Back login rate limiting and analytics caching with Redis for multi-worker horizontal scaling.

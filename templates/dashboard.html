@@ -97,10 +97,15 @@
           <td><span class="badge badge-{{ (pa.priority or 'p4')|lower }}">{{ pa.priority }}</span></td>
           <td class="small">{{ pa.action_label }}</td>
           <td>
+            {% if can_operate %}
             <form method="POST" action="{{ url_for('decide_action', action_id=pa.id) }}" class="d-flex gap-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" name="decision" value="Approve" class="btn btn-sm btn-success">Approve</button>
               <button type="submit" name="decision" value="Reject" class="btn btn-sm btn-outline-danger">Reject</button>
             </form>
+            {% else %}
+            <span class="small text-secondary">Read-only (Viewer)</span>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -254,9 +259,11 @@
       </div>
       {% endif %}
 
+      {% if can_operate %}
       <div class="row g-3 align-items-end">
         <div class="col-lg-8">
           <form id="acnImportForm" method="POST" action="{{ url_for('import_acn') }}" enctype="multipart/form-data" class="row g-2 align-items-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="col-md-5">
               <label for="acn_file" class="form-label">Downloaded ACN-Data File (.json or .csv)</label>
               <input type="file" class="form-control form-control-sm" id="acn_file" name="acn_file" accept=".json,.csv" required>
@@ -272,6 +279,7 @@
         </div>
         <div class="col-lg-4 d-grid">
           <form method="POST" action="{{ url_for('import_acn') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="use_sample" value="1">
             <button type="submit" class="btn btn-cp-outline btn-sm w-100">
               Load Synthetic ACN Sample Fixture
@@ -279,6 +287,9 @@
           </form>
         </div>
       </div>
+      {% else %}
+      <div class="small text-secondary">Dataset upload and fixture import require Operator or Admin role.</div>
+      {% endif %}
     </div>
   </div>
 
@@ -763,9 +774,14 @@
         predResult.classList.remove("d-none");
         predResult.textContent = "Predicting...";
         try {
+          const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+          const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
           const resp = await fetch("{{ url_for('api_predict_kwh') }}", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": csrfToken
+            },
             body: JSON.stringify({
               connection_hour: document.getElementById("predHour").value,
               day_of_week: document.getElementById("predDow").value,

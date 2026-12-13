@@ -173,18 +173,25 @@
           </div>
           <div class="small text-secondary mb-2">{{ act.operator_note }}</div>
           {% if act.requires_approval and act.approval_status == 'Pending' %}
-          <form method="POST" action="{{ url_for('decide_action', action_id=act.id) }}" class="d-flex gap-2 align-items-center">
-            <input type="text" name="note" class="form-control form-control-sm" placeholder="Operator note (optional)">
-            <button type="submit" name="decision" value="Approve" class="btn btn-sm btn-success">Approve</button>
-            <button type="submit" name="decision" value="Reject" class="btn btn-sm btn-outline-danger">Reject</button>
-          </form>
+            {% if can_operate %}
+            <form method="POST" action="{{ url_for('decide_action', action_id=act.id) }}" class="d-flex gap-2 align-items-center">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="text" name="note" class="form-control form-control-sm" placeholder="Operator note (optional)">
+              <button type="submit" name="decision" value="Approve" class="btn btn-sm btn-success">Approve</button>
+              <button type="submit" name="decision" value="Reject" class="btn btn-sm btn-outline-danger">Reject</button>
+            </form>
+            {% else %}
+            <div class="small text-secondary">Read-only (Viewer): Operator or Admin role required to approve/reject.</div>
+            {% endif %}
           {% elif act.approved_by %}
           <div class="small text-secondary">Reviewed by: {{ act.approved_by }}</div>
           {% endif %}
         </div>
         {% endfor %}
 
+        {% if can_operate %}
         <form method="POST" action="{{ url_for('change_ticket_status', ticket_id=ticket.ticket_id) }}" class="pt-2 border-top border-secondary border-opacity-25 d-flex gap-2 align-items-center">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <select name="status" class="form-select form-select-sm">
             {% for s in ['In Review', 'Pending Approval', 'Escalated', 'Resolved', 'Closed'] %}
               <option value="{{ s }}" {% if ticket.status == s %}selected{% endif %}>{{ s }}</option>
@@ -192,6 +199,7 @@
           </select>
           <button type="submit" class="btn btn-cp-outline btn-sm text-nowrap">Update Status</button>
         </form>
+        {% endif %}
       </div>
     </div>
 

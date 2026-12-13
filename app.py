@@ -4,10 +4,26 @@ import csv
 import io
 import os
 import re
+import sqlite3
 import tempfile
+import time
 from typing import Optional
 
-from flask import Flask, Response, flash, jsonify, redirect, render_template, request, session, url_for
+import click
+from flask import (
+    Flask,
+    Response,
+    abort,
+    flash,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from acn_analytics import get_acn_analytics
 from acn_idle_analytics import get_deep_idle_analytics
@@ -16,6 +32,25 @@ from acn_ml import load_kwh_metrics, predict_session_kwh
 from action_engine import process_operator_decision
 from agents import ChargePilotOrchestrator
 from audit import log_audit_event
+from auth import (
+    VALID_ROLES,
+    authenticate_operator,
+    create_operator,
+    get_actor_label,
+    get_operator_by_id,
+    is_rate_limited,
+    is_safe_redirect_url,
+    list_operators,
+    list_security_events,
+    load_authenticated_user,
+    log_security_event,
+    login_required,
+    record_failed_attempt,
+    reset_failed_attempts,
+    roles_required,
+    set_operator_active,
+    update_operator_role,
+)
 from classifier import TicketClassifier, train_and_save_model, validate_issue_description
 from config import Config
 from database import (
@@ -44,7 +79,13 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.config.from_object(Config)
     if test_config:
         app.config.update(test_config)
+        if app.config.get("TESTING", False):
+            if "AUTH_ENABLED" not in test_config:
+                app.config["AUTH_ENABLED"] = False
+            if "WTF_CSRF_ENABLED" not in test_config:
+                app.config["WTF_CSRF_ENABLED"] = False
 
+    csrf = CSRFProtect(app)
     db_path = app.config["DATABASE_PATH"]
     model_path = app.config["MODEL_PATH"]
 
@@ -64,6 +105,247 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
 
     if not app.config.get("TESTING", False):
         _seed_initial_tickets_if_empty(db_path, orchestrator)
+
+    @app.before_request
+    def _load_user():
+        load_authenticated_user(db_path=db_path)
+
+    @app.context_processor
+    def _inject_auth_context():
+        user = getattr(g, "current_user", None)
+        auth_enabled = bool(app.config.get("AUTH_ENABLED", True))
+        can_operate = (not auth_enabled) or bool(
+            user and user.get("role") in ("Admin", "Operator")
+        )
+        return {
+            "current_user": user,
+            "auth_enabled": auth_enabled,
+            "can_operate": can_operate,
+        }
+
+    @app.errorhandler(CSRFError)
+    def _handle_csrf_error(exc):
+        if (
+            request.path.startswith("/api/")
+            or request.path == "/acn/predict-kwh"
+            or request.is_json
+        ):
+            return jsonify({"error": "Invalid or missing CSRF token."}), 400
+        return render_template(
+            "403.html",
+            error_title="400 Bad Request",
+            error_message="Invalid or missing CSRF security token. Please reload the page and try again.",
+        ), 400
+
+    @app.errorhandler(403)
+    def _handle_forbidden(_exc):
+        if (
+            request.path.startswith("/api/")
+            or request.path == "/acn/predict-kwh"
+            or request.is_json
+        ):
+            return jsonify({"error": "Insufficient permissions for this action."}), 403
+        return render_template(
+            "403.html",
+            error_title="403 Forbidden",
+            error_message="Your role does not permit this operation.",
+        ), 403
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        """Operator, Admin, and Viewer login with rate limiting and secure session setup."""
+        if getattr(g, "current_user", None):
+            return redirect(url_for("dashboard"))
+
+        next_url = request.args.get("next") or request.form.get("next") or ""
+        if request.method == "POST":
+            username = (request.form.get("username") or "").strip()
+            password = request.form.get("password") or ""
+            ip_addr = request.remote_addr or "unknown"
+            max_attempts = int(app.config.get("LOGIN_RATE_LIMIT_MAX_ATTEMPTS", 5))
+            window_sec = int(app.config.get("LOGIN_RATE_LIMIT_WINDOW_SECONDS", 300))
+
+            if is_rate_limited(ip_addr, username, max_attempts=max_attempts, window_seconds=window_sec):
+                log_security_event(
+                    "LOGIN_RATE_LIMITED",
+                    username or "anonymous",
+                    "Login blocked due to excessive failed attempts.",
+                    target_username=username or None,
+                    ip_address=ip_addr,
+                    db_path=db_path,
+                )
+                return (
+                    render_template(
+                        "login.html",
+                        error="Too many failed login attempts. Please wait a few minutes and try again.",
+                        next_url=next_url,
+                    ),
+                    429,
+                )
+
+            operator = authenticate_operator(username, password, db_path=db_path)
+            if not operator:
+                record_failed_attempt(ip_addr, username, window_seconds=window_sec)
+                log_security_event(
+                    "LOGIN_FAILED",
+                    username or "anonymous",
+                    "Failed login attempt with invalid credentials or inactive account.",
+                    target_username=username or None,
+                    ip_address=ip_addr,
+                    db_path=db_path,
+                )
+                return (
+                    render_template(
+                        "login.html",
+                        error="Invalid username or password.",
+                        next_url=next_url,
+                    ),
+                    401,
+                )
+
+            reset_failed_attempts(ip_addr, username)
+            session.clear()
+            session.permanent = True
+            lifetime_sec = int(app.config["PERMANENT_SESSION_LIFETIME"].total_seconds())
+            session["operator_id"] = operator["id"]
+            session["operator_username"] = operator["username"]
+            session["operator_role"] = operator["role"]
+            session["auth_expires_at"] = time.time() + lifetime_sec
+
+            log_security_event(
+                "LOGIN_SUCCESS",
+                f"{operator['username']} ({operator['role']})",
+                "Operator signed in successfully.",
+                target_username=operator["username"],
+                ip_address=ip_addr,
+                db_path=db_path,
+            )
+            flash(f"Signed in as {operator['username']} ({operator['role']}).", "success")
+            if is_safe_redirect_url(next_url):
+                return redirect(next_url)
+            return redirect(url_for("dashboard"))
+
+        return render_template("login.html", error=None, next_url=next_url)
+
+    @app.route("/logout", methods=["POST"])
+    @login_required
+    def logout():
+        """Invalidate the current operator session and record logout audit event."""
+        actor = get_actor_label("Operator")
+        target = getattr(g, "current_user", None)
+        target_name = target["username"] if target else None
+        log_security_event(
+            "LOGOUT",
+            actor,
+            "Operator signed out and session was invalidated.",
+            target_username=target_name,
+            ip_address=request.remote_addr,
+            db_path=db_path,
+        )
+        session.clear()
+        flash("You have been signed out.", "info")
+        return redirect(url_for("login"))
+
+    @app.route("/admin/users", methods=["GET"])
+    @roles_required("Admin")
+    def admin_users():
+        """Admin-only user management and security audit trail view."""
+        operators = list_operators(db_path=db_path)
+        security_events = list_security_events(limit=50, db_path=db_path)
+        return render_template(
+            "admin_users.html",
+            operators=operators,
+            roles=VALID_ROLES,
+            security_events=security_events,
+        )
+
+    @app.route("/admin/users/create", methods=["POST"])
+    @roles_required("Admin")
+    def admin_create_user():
+        """Create a new Admin, Operator, or Viewer account."""
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        role = (request.form.get("role") or "Operator").strip()
+        try:
+            created = create_operator(username, password, role=role, db_path=db_path)
+        except sqlite3.IntegrityError:
+            flash(f"Username '{username}' already exists.", "danger")
+            return redirect(url_for("admin_users"))
+        except ValueError as exc:
+            flash(str(exc), "danger")
+            return redirect(url_for("admin_users"))
+
+        log_security_event(
+            "ACCOUNT_CREATED",
+            get_actor_label("Admin"),
+            f"Created account '{created['username']}' with role '{created['role']}'.",
+            target_username=created["username"],
+            ip_address=request.remote_addr,
+            db_path=db_path,
+        )
+        flash(f"Account '{created['username']}' ({created['role']}) created.", "success")
+        return redirect(url_for("admin_users"))
+
+    @app.route("/admin/users/<int:operator_id>/role", methods=["POST"])
+    @roles_required("Admin")
+    def admin_change_role(operator_id: int):
+        """Change an operator's RBAC role."""
+        new_role = (request.form.get("role") or "").strip()
+        target = get_operator_by_id(operator_id, db_path=db_path)
+        if not target:
+            flash("Operator account not found.", "warning")
+            return redirect(url_for("admin_users"))
+        current_user = getattr(g, "current_user", None)
+        if current_user and current_user["id"] == operator_id and new_role != "Admin":
+            flash("You cannot demote your own active Admin session.", "danger")
+            return redirect(url_for("admin_users"))
+
+        try:
+            updated = update_operator_role(operator_id, new_role, db_path=db_path)
+        except ValueError as exc:
+            flash(str(exc), "danger")
+            return redirect(url_for("admin_users"))
+
+        log_security_event(
+            "ROLE_CHANGED",
+            get_actor_label("Admin"),
+            f"Changed role for '{updated['username']}' from '{target['role']}' to '{updated['role']}'.",
+            target_username=updated["username"],
+            ip_address=request.remote_addr,
+            db_path=db_path,
+        )
+        flash(f"Updated '{updated['username']}' role to {updated['role']}.", "success")
+        return redirect(url_for("admin_users"))
+
+    @app.route("/admin/users/<int:operator_id>/toggle-active", methods=["POST"])
+    @roles_required("Admin")
+    def admin_toggle_active(operator_id: int):
+        """Activate or deactivate an operator account."""
+        target = get_operator_by_id(operator_id, db_path=db_path)
+        if not target:
+            flash("Operator account not found.", "warning")
+            return redirect(url_for("admin_users"))
+        current_user = getattr(g, "current_user", None)
+        if current_user and current_user["id"] == operator_id:
+            flash("You cannot deactivate your own active Admin account.", "danger")
+            return redirect(url_for("admin_users"))
+
+        new_state = not bool(target["is_active"])
+        updated = set_operator_active(operator_id, new_state, db_path=db_path)
+        event_type = "ACCOUNT_ACTIVATED" if new_state else "ACCOUNT_DEACTIVATED"
+        log_security_event(
+            event_type,
+            get_actor_label("Admin"),
+            f"{'Activated' if new_state else 'Deactivated'} account '{updated['username']}'.",
+            target_username=updated["username"],
+            ip_address=request.remote_addr,
+            db_path=db_path,
+        )
+        flash(
+            f"Account '{updated['username']}' {'activated' if new_state else 'deactivated'}.",
+            "success" if new_state else "warning",
+        )
+        return redirect(url_for("admin_users"))
 
     @app.route("/", methods=["GET"])
     def index():
@@ -135,6 +417,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         return render_template("confirmation.html", ticket=ticket)
 
     @app.route("/tickets", methods=["GET"])
+    @login_required
     def ticket_history():
         """List all tickets with status, category, priority, date range, and text filters."""
         status = request.args.get("status", "All")
@@ -163,6 +446,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         )
 
     @app.route("/tickets/export", methods=["GET"])
+    @login_required
     def export_tickets():
         """Export filtered ticket history as a safe CSV download."""
         status = request.args.get("status", "All")
@@ -225,6 +509,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         )
 
     @app.route("/tickets/<ticket_id>", methods=["GET"])
+    @login_required
     def ticket_detail(ticket_id: str):
         """Show complete diagnostic, multi-agent, KB retrieval, action, and audit details."""
         ticket = get_ticket_details(ticket_id, db_path=db_path)
@@ -234,10 +519,13 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         return render_template("ticket_detail.html", ticket=ticket)
 
     @app.route("/actions/<int:action_id>/decision", methods=["POST"])
+    @roles_required("Admin", "Operator")
     def decide_action(action_id: int):
         """Operator approval or rejection of a sensitive simulated action."""
         decision = request.form.get("decision", "")
-        operator_name = request.form.get("operator_name", "EV Operations Lead")
+        operator_name = get_actor_label(
+            request.form.get("operator_name", "EV Operations Lead")
+        )
         note = request.form.get("note", "")
 
         try:
@@ -263,10 +551,13 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         return redirect(url_for("ticket_detail", ticket_id=updated["ticket_id"]))
 
     @app.route("/tickets/<ticket_id>/status", methods=["POST"])
+    @roles_required("Admin", "Operator")
     def change_ticket_status(ticket_id: str):
         """Operator manual status update with audit trail entry."""
         new_status = (request.form.get("status") or "").strip()
-        operator_name = (request.form.get("operator_name") or "EV Operations Lead").strip()
+        operator_name = get_actor_label(
+            (request.form.get("operator_name") or "EV Operations Lead").strip()
+        )
         allowed = {"Open", "In Review", "Pending Approval", "Escalated", "Resolved", "Closed"}
         if new_status not in allowed:
             flash("Invalid ticket status.", "danger")
@@ -284,6 +575,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         return redirect(url_for("ticket_detail", ticket_id=ticket_id))
 
     @app.route("/dashboard", methods=["GET"])
+    @login_required
     def dashboard():
         """Operator dashboard with KPIs, Chart.js visualizations, filters, and approval queue."""
         status = request.args.get("status", "All")
@@ -319,6 +611,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         )
 
     @app.route("/acn/import", methods=["POST"])
+    @roles_required("Admin", "Operator")
     def import_acn():
         """Import a downloaded Caltech ACN-Data JSON/CSV file or synthetic sample fixture."""
         use_sample = request.form.get("use_sample") == "1"
@@ -385,11 +678,13 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         return redirect(url_for("dashboard") + "#acn-analytics")
 
     @app.route("/api/acn-analytics", methods=["GET"])
+    @login_required
     def api_acn_analytics():
         """Return real-world ACN-Data analytics from SQLite as JSON."""
         return jsonify(get_acn_analytics(db_path=db_path))
 
     @app.route("/api/acn-phase2", methods=["GET"])
+    @login_required
     def api_acn_phase2():
         """Return Phase 2 ML model metrics and deep idle-time analytics as JSON."""
         return jsonify(
@@ -402,6 +697,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         )
 
     @app.route("/acn/predict-kwh", methods=["POST"])
+    @login_required
     def api_predict_kwh():
         """Predict expected kWhDelivered at session start using the saved best ML pipeline."""
         payload = request.get_json(silent=True) or request.form
@@ -441,17 +737,46 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             return jsonify({"error": str(exc)}), 503
 
     @app.route("/api/metrics", methods=["GET"])
+    @login_required
     def api_metrics():
         """Return live SQLite dashboard metrics as JSON."""
         return jsonify(get_dashboard_metrics(db_path=db_path))
 
     @app.route("/api/tickets/<ticket_id>", methods=["GET"])
+    @login_required
     def api_ticket_detail(ticket_id: str):
         """Return full ticket JSON including diagnostics, resolution, and audit logs."""
         ticket = get_ticket_details(ticket_id, db_path=db_path)
         if not ticket:
             return jsonify({"error": "Ticket not found"}), 404
         return jsonify(ticket)
+
+    @app.cli.command("create-admin")
+    @click.option("--username", prompt=True, help="Initial Admin username (3-50 chars)")
+    @click.option(
+        "--password",
+        prompt=True,
+        hide_input=True,
+        confirmation_prompt=True,
+        help="Initial Admin password (min 8 chars)",
+    )
+    def create_admin_cli(username: str, password: str) -> None:
+        """Securely bootstrap an initial Admin operator account via CLI."""
+        try:
+            created = create_operator(username, password, role="Admin", db_path=db_path)
+        except sqlite3.IntegrityError as exc:
+            raise click.ClickException(f"Username '{username}' already exists.") from exc
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+
+        log_security_event(
+            "ACCOUNT_CREATED",
+            "CLI:create-admin",
+            f"Bootstrapped Admin account '{created['username']}' via Flask CLI.",
+            target_username=created["username"],
+            db_path=db_path,
+        )
+        click.echo(f"Created Admin operator '{created['username']}'.")
 
     return app
 

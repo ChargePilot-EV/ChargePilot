@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Admin User Management – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-3 gap-2">
+  <div>
+    <h1 class="cp-page-title">Operator Account &amp; RBAC Management</h1>
+    <p class="cp-page-subtitle mb-0">Admin-only provisioning, role assignment, account activation, and security audit trail.</p>
+  </div>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-cp-outline btn-sm">Back to Dashboard</a>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-4">
+    <div class="cp-card h-100">
+      <div class="cp-card-header">Create Operator Account</div>
+      <div class="cp-card-body">
+        <form method="POST" action="{{ url_for('admin_create_user') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label for="new_username" class="form-label">Username</label>
+            <input type="text" class="form-control form-control-sm" id="new_username" name="username"
+                   placeholder="e.g. ops_lead" minlength="3" maxlength="50" required>
+          </div>
+          <div class="mb-3">
+            <label for="new_password" class="form-label">Password (min 8 chars)</label>
+            <input type="password" class="form-control form-control-sm" id="new_password" name="password"
+                   minlength="8" required>
+          </div>
+          <div class="mb-3">
+            <label for="new_role" class="form-label">Role</label>
+            <select id="new_role" name="role" class="form-select form-select-sm">
+              {% for r in roles %}
+                <option value="{{ r }}" {% if r == 'Operator' %}selected{% endif %}>{{ r }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-cp-primary btn-sm w-100">Create Account</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="cp-card h-100">
+      <div class="cp-card-header d-flex justify-content-between align-items-center">
+        <span>Registered Accounts ({{ operators|length }})</span>
+        <span class="small text-secondary">Passwords stored as Werkzeug hashes</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table cp-table mb-0">
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Last Login</th>
+              <th>Manage</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for op in operators %}
+            <tr>
+              <td class="cp-mono text-info">{{ op.username }}</td>
+              <td>
+                <form method="POST" action="{{ url_for('admin_change_role', operator_id=op.id) }}" class="d-flex gap-1 align-items-center">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <select name="role" class="form-select form-select-sm" style="width: auto;">
+                    {% for r in roles %}
+                      <option value="{{ r }}" {% if op.role == r %}selected{% endif %}>{{ r }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn btn-cp-outline btn-sm">Save</button>
+                </form>
+              </td>
+              <td>
+                <span class="badge {% if op.is_active %}badge-status-resolved{% else %}badge-status-escalated{% endif %}">
+                  {{ 'Active' if op.is_active else 'Inactive' }}
+                </span>
+              </td>
+              <td class="small text-secondary">{{ op.last_login_at or 'Never' }}</td>
+              <td>
+                {% if current_user and current_user.id == op.id %}
+                  <span class="small text-secondary">Current Session</span>
+                {% else %}
+                  <form method="POST" action="{{ url_for('admin_toggle_active', operator_id=op.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm {% if op.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                      {{ 'Deactivate' if op.is_active else 'Activate' }}
+                    </button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-secondary py-3">No operator accounts found.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cp-card">
+  <div class="cp-card-header">Security &amp; Authentication Audit Trail (Latest 50)</div>
+  <div class="table-responsive">
+    <table class="table cp-table mb-0">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Event</th>
+          <th>Actor</th>
+          <th>Target</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in security_events %}
+        <tr>
+          <td class="small text-secondary cp-mono">{{ ev.created_at }}</td>
+          <td><span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">{{ ev.event_type }}</span></td>
+          <td class="small">{{ ev.actor }}</td>
+          <td class="small cp-mono">{{ ev.target_username or '-' }}</td>
+          <td class="small text-secondary">{{ ev.details }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center text-secondary py-3">No security events recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

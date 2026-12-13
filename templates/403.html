@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ error_title|default('403 Forbidden') }} – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-5">
+  <div class="col-md-7 col-lg-5">
+    <div class="cp-card text-center">
+      <div class="cp-card-body py-4">
+        <h1 class="h4 text-warning mb-2">{{ error_title|default('403 Forbidden') }}</h1>
+        <p class="small text-secondary mb-4">{{ error_message|default('You do not have permission to perform this action.') }}</p>
+        <div class="d-flex justify-content-center gap-2">
+          <a href="{{ url_for('dashboard') if current_user else url_for('login') }}" class="btn btn-cp-primary btn-sm">
+            {{ 'Back to Dashboard' if current_user else 'Go to Login' }}
+          </a>
+          <a href="{{ url_for('index') }}" class="btn btn-cp-outline btn-sm">Driver Intake</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

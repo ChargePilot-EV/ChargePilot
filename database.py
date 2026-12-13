@@ -143,6 +143,28 @@ def init_db(db_path: Optional[str] = None) -> None:
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (import_id) REFERENCES acn_dataset_imports(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS operators (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL CHECK(role IN ('Admin', 'Operator', 'Viewer')),
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                last_login_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS security_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                actor TEXT NOT NULL,
+                target_username TEXT,
+                ip_address TEXT,
+                details TEXT NOT NULL,
+                metadata_json TEXT,
+                created_at TEXT NOT NULL
+            );
             """
         )
         cols = {
@@ -170,6 +192,15 @@ def init_db(db_path: Optional[str] = None) -> None:
         )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_audit_logs_ticket_id ON audit_logs(ticket_id)"
+        )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_operators_username ON operators(username)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_operators_role_active ON operators(role, is_active)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_security_audit_created ON security_audit_logs(created_at)"
         )
         conn.commit()
     finally:
