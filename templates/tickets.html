@@ -7,7 +7,10 @@
     <h1 class="cp-page-title">EV Support Ticket History</h1>
     <p class="cp-page-subtitle mb-0">Filter and inspect all submitted EV charging tickets stored in SQLite.</p>
   </div>
-  <a href="{{ url_for('index') }}" class="btn btn-cp-primary btn-sm">+ New Driver Ticket</a>
+  <div class="d-flex gap-2">
+    <a id="exportCsvBtn" href="{{ url_for('export_tickets', search=search_query, status=selected_status, category=selected_category, priority=selected_priority, date_range=selected_date_range|default('All')) }}" class="btn btn-cp-outline btn-sm">Export CSV</a>
+    <a href="{{ url_for('index') }}" class="btn btn-cp-primary btn-sm">+ New Driver Ticket</a>
+  </div>
 </div>
 
 <div class="cp-card mb-4">
@@ -26,7 +29,7 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-2">
         <label class="form-label">Category</label>
         <select name="category" class="form-select form-select-sm">
           <option value="All" {% if selected_category == 'All' %}selected{% endif %}>All</option>
@@ -35,12 +38,21 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-2">
+      <div class="col-md-1">
         <label class="form-label">Priority</label>
         <select name="priority" class="form-select form-select-sm">
           {% for p in ['All', 'P1', 'P2', 'P3', 'P4'] %}
             <option value="{{ p }}" {% if selected_priority == p %}selected{% endif %}>{{ p }}</option>
           {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label">Time Range</label>
+        <select name="date_range" class="form-select form-select-sm">
+          <option value="All" {% if (selected_date_range|default('All')) == 'All' %}selected{% endif %}>All Time</option>
+          <option value="24h" {% if selected_date_range == '24h' %}selected{% endif %}>Last 24 Hours</option>
+          <option value="48h" {% if selected_date_range == '48h' %}selected{% endif %}>Last 48 Hours</option>
+          <option value="7d" {% if selected_date_range == '7d' %}selected{% endif %}>Last 7 Days</option>
         </select>
       </div>
       <div class="col-md-2 d-flex gap-2">

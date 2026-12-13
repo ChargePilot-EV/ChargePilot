@@ -21,7 +21,8 @@ EV charging networks face two operational bottlenecks:
 ## 3. Key Features
 
 - **Driver Intake & Validation (`/`, `/submit-ticket`):** Generates unique `CP-YYYYMMDD-XXXXXX` ticket IDs and persists submissions in SQLite.
-- **ML Ticket Classification (`classifier.py`):** TF-IDF (`ngram_range=(1, 2)`) + Logistic Regression across 8 EV support categories, persisted via `joblib`.
+- **ML Ticket Classification (`classifier.py`):** TF-IDF (`ngram_range=(1, 2)`) + Logistic Regression across 9 EV support categories (including `Authentication Failure`), persisted via `joblib`.
+- **Ticket History & Safe CSV Export (`/tickets`, `/tickets/export`):** Search across ticket ID, driver, email, charger, and description; filter by status, category, priority, and time range (`All Time`, `Last 24 Hours`, `Last 48 Hours`, `Last 7 Days`); export filtered results as formula-safe CSV.
 - **Deterministic Priority Triage (`severity.py`):** Assigns `P1`–`P4` with safety/mismatch triggers and an insufficient-evidence guard.
 - **Simulated Multi-Source Diagnostics (`diagnostics.py`):** Cross-checks simulated OCPP 1.6 logs, session telemetry, and payment records.
 - **SOP Retrieval (`retrieval.py`):** TF-IDF + cosine similarity search across 11 EV charging SOPs.
@@ -183,9 +184,32 @@ Open `http://127.0.0.1:5000` in your browser (`/` for Driver Intake, `/tickets` 
 
 ---
 
-## 18. Known Limitations
+## 18. Demo Scenarios & API Endpoints
 
+### Demo Scenarios (Quick-Fill on `/`)
+- **Scenario A (Critical Payment Failure):** `CHG-BLR-101` / `SES-9001` / `TXN-5001` — `P1`, `3/3` simulated diagnostic evidence, payment-vs-energy mismatch (`INR 500.00` captured, `0.0 kWh`), pending human approvals for simulated refund and OCPP soft reset.
+- **Scenario B (Insufficient Evidence):** Unknown charger/session/payment IDs — `P3`, `0/3` diagnostic evidence, escalated to human operator with zero unsafe automated actions.
+- **Scenario C (Slow Charging / Thermal):** `CHG-MUM-309` / `SES-9003` / `TXN-5003` — `Slow Charging`, `P3`, thermal derating (`HighTemperature`).
+
+### Key Routes & API Endpoints
+- `GET /`, `POST /submit-ticket` — Driver Ticket Intake & 5-Agent Triage
+- `GET /confirmation/<ticket_id>` — Submission Confirmation
+- `GET /tickets`, `GET /tickets/export` — Ticket History (search, status/category/priority/`24h`/`48h`/`7d` filters) & CSV export
+- `GET /tickets/<ticket_id>`, `POST /actions/<action_id>/decision`, `POST /tickets/<ticket_id>/status` — Ticket Detail & Human Approval Controls
+- `GET /dashboard`, `POST /acn/import` — Operator Dashboard & ACN-Data Import
+- `GET /api/metrics`, `GET /api/tickets/<ticket_id>`, `GET /api/acn-analytics`, `GET /api/acn-phase2`, `POST /acn/predict-kwh` — JSON APIs
+
+---
+
+## 19. Known Limitations & Future Improvements
+
+### Known Limitations
 - **Simulated Support Integrations:** OCPP 1.6 logs, session telemetry, payment records, refunds, and remote resets are simulated locally.
-- **No Auth / CSRF:** Designed for local academic evaluation; add operator authentication and Flask-WTF CSRF protection before public deployment.
-- **ML Scope:** `kWhDelivered` predictions are statistical estimates from plug-in metadata (no vehicle SoC or battery capacity) and are not guaranteed charging requirements.
-- **In-Memory Analytics Cache:** Caches Phase 1 and Phase 2 aggregates per process until a new ACN import occurs.
+- **No Auth / CSRF:** Designed for local academic evaluation; add operator authentication/RBAC and Flask-WTF CSRF protection before public deployment.
+- **ML Scope:** `kWhDelivered` predictions are statistical estimates from plug-in metadata (no vehicle SoC or battery capacity) and have weak generalization for unseen users (`R² = -0.9113` on unseen users vs. `0.6331` on known users).
+- **In-Memory Analytics Cache:** Bounded LRU caches (max 8 entries) per process, invalidated automatically on new ACN imports.
+
+### Future Improvements
+- Integrate live OCPP 1.6/2.0.1 CSMS WebSocket backends and payment gateway webhooks behind the existing diagnostic interface.
+- Upgrade SOP retrieval from TF-IDF to sentence-embedding vector search.
+- Add operator authentication, RBAC, and Flask-WTF CSRF protection for production deployment.

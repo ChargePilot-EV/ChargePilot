@@ -4,7 +4,7 @@ import json
 import os
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from config import Config
@@ -155,6 +155,21 @@ def init_db(db_path: Optional[str] = None) -> None:
         )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_acn_sessions_station_id ON acn_sessions(station_id)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tickets_priority ON tickets(priority)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tickets_created_at ON tickets(created_at)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_actions_ticket_approval ON actions(ticket_id, requires_approval, approval_status)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_audit_logs_ticket_id ON audit_logs(ticket_id)"
         )
         conn.commit()
     finally:
@@ -484,14 +499,22 @@ def get_ticket_details(
         conn.close()
 
 
+DATE_RANGE_HOURS = {
+    "24h": 24,
+    "48h": 48,
+    "7d": 168,
+}
+
+
 def list_tickets(
     status: Optional[str] = None,
     category: Optional[str] = None,
     priority: Optional[str] = None,
     search: Optional[str] = None,
+    date_range: Optional[str] = None,
     db_path: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """List tickets with optional status, category, priority, and text search filters."""
+    """List tickets with optional status, category, priority, date range, and text search filters."""
     conn = get_connection(db_path)
     try:
         query = "SELECT * FROM tickets WHERE 1=1"
@@ -505,6 +528,10 @@ def list_tickets(
         if priority and priority != "All":
             query += " AND priority = ?"
             params.append(priority)
+        if date_range and date_range in DATE_RANGE_HOURS:
+            cutoff = datetime.now(timezone.utc) - timedelta(hours=DATE_RANGE_HOURS[date_range])
+            query += " AND created_at >= ?"
+            params.append(cutoff.strftime("%Y-%m-%d %H:%M:%S UTC"))
         if search:
             escaped = (
                 search.strip()

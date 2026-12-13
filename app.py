@@ -1,11 +1,13 @@
 """Flask application entry point for ChargePilot – AI-Powered EV Ticket Resolution Agent."""
 
+import csv
+import io
 import os
 import re
 import tempfile
 from typing import Optional
 
-from flask import Flask, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, flash, jsonify, redirect, render_template, request, session, url_for
 
 from acn_analytics import get_acn_analytics
 from acn_idle_analytics import get_deep_idle_analytics
@@ -26,6 +28,14 @@ from database import (
 )
 
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _sanitize_csv_cell(value: object) -> str:
+    """Escape CSV cells that could trigger spreadsheet formula execution."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
 
 
 def create_app(test_config: Optional[dict] = None) -> Flask:
@@ -126,10 +136,11 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
 
     @app.route("/tickets", methods=["GET"])
     def ticket_history():
-        """List all tickets with status, category, priority, and text filters."""
+        """List all tickets with status, category, priority, date range, and text filters."""
         status = request.args.get("status", "All")
         category = request.args.get("category", "All")
         priority = request.args.get("priority", "All")
+        date_range = request.args.get("date_range", "All")
         search = request.args.get("search", "")
 
         tickets = list_tickets(
@@ -137,6 +148,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             category=category,
             priority=priority,
             search=search,
+            date_range=date_range,
             db_path=db_path,
         )
         return render_template(
@@ -146,7 +158,70 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             selected_status=status,
             selected_category=category,
             selected_priority=priority,
+            selected_date_range=date_range,
             search_query=search,
+        )
+
+    @app.route("/tickets/export", methods=["GET"])
+    def export_tickets():
+        """Export filtered ticket history as a safe CSV download."""
+        status = request.args.get("status", "All")
+        category = request.args.get("category", "All")
+        priority = request.args.get("priority", "All")
+        date_range = request.args.get("date_range", "All")
+        search = request.args.get("search", "")
+
+        tickets = list_tickets(
+            status=status,
+            category=category,
+            priority=priority,
+            search=search,
+            date_range=date_range,
+            db_path=db_path,
+        )
+
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(
+            [
+                "ticket_id",
+                "driver_name",
+                "charger_id",
+                "session_id",
+                "payment_tx_id",
+                "category",
+                "priority",
+                "status",
+                "classification_confidence",
+                "combined_confidence",
+                "escalated",
+                "created_at",
+            ]
+        )
+        for t in tickets:
+            writer.writerow(
+                [
+                    _sanitize_csv_cell(t.get("ticket_id")),
+                    _sanitize_csv_cell(t.get("driver_name")),
+                    _sanitize_csv_cell(t.get("charger_id")),
+                    _sanitize_csv_cell(t.get("session_id")),
+                    _sanitize_csv_cell(t.get("payment_tx_id")),
+                    _sanitize_csv_cell(t.get("category") or "Unclassified"),
+                    _sanitize_csv_cell(t.get("priority") or ""),
+                    _sanitize_csv_cell(t.get("status") or ""),
+                    f"{float(t.get('classification_confidence') or 0.0):.2f}",
+                    f"{float(t.get('combined_confidence') or 0.0):.2f}",
+                    "Yes" if t.get("escalated") else "No",
+                    _sanitize_csv_cell(t.get("created_at")),
+                ]
+            )
+
+        return Response(
+            output.getvalue(),
+            mimetype="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="chargepilot_tickets.csv"'
+            },
         )
 
     @app.route("/tickets/<ticket_id>", methods=["GET"])
