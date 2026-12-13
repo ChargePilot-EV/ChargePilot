@@ -4,6 +4,7 @@ import csv
 import io
 import os
 import re
+import secrets
 import sqlite3
 import tempfile
 import time
@@ -24,6 +25,7 @@ from flask import (
     url_for,
 )
 from flask_wtf.csrf import CSRFError, CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from acn_analytics import get_acn_analytics
 from acn_idle_analytics import get_deep_idle_analytics
@@ -32,6 +34,7 @@ from acn_ml import load_kwh_metrics, predict_session_kwh
 from action_engine import process_operator_decision
 from agents import ChargePilotOrchestrator
 from audit import log_audit_event
+from cache_backend import ping_redis
 from auth import (
     VALID_ROLES,
     authenticate_operator,
@@ -55,6 +58,7 @@ from classifier import TicketClassifier, train_and_save_model, validate_issue_de
 from config import Config
 from database import (
     create_ticket,
+    get_connection,
     get_dashboard_metrics,
     get_ticket_details,
     init_db,
@@ -86,6 +90,16 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                 app.config["WTF_CSRF_ENABLED"] = False
 
     csrf = CSRFProtect(app)
+    proxy_hops = int(app.config.get("TRUST_PROXY_COUNT", 0))
+    if proxy_hops > 0:
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app,
+            x_for=proxy_hops,
+            x_proto=proxy_hops,
+            x_host=proxy_hops,
+            x_port=proxy_hops,
+        )
+
     db_path = app.config["DATABASE_PATH"]
     model_path = app.config["MODEL_PATH"]
 
@@ -112,6 +126,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
 
     @app.before_request
     def _load_user():
+        g.csp_nonce = secrets.token_urlsafe(16)
         load_authenticated_user(db_path=db_path)
 
     @app.after_request
@@ -119,6 +134,27 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if app.config.get("CSP_ENABLED", True):
+            nonce = getattr(g, "csp_nonce", "")
+            csp = (
+                "default-src 'self'; "
+                f"script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net; "
+                "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                "img-src 'self' data:; "
+                "font-src 'self' https://cdn.jsdelivr.net; "
+                "connect-src 'self' https://cdn.jsdelivr.net; "
+                "object-src 'none'; "
+                "frame-ancestors 'none'; "
+                "base-uri 'self'; "
+                "form-action 'self'"
+            )
+            response.headers.setdefault("Content-Security-Policy", csp)
+        if app.config.get("HSTS_ENABLED", False) and app.config.get(
+            "SESSION_COOKIE_SECURE", False
+        ):
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
         if getattr(g, "current_user", None) or request.path.startswith(
             ("/login", "/logout", "/admin", "/tickets", "/dashboard", "/actions", "/acn", "/api")
         ):
@@ -137,6 +173,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             "current_user": user,
             "auth_enabled": auth_enabled,
             "can_operate": can_operate,
+            "csp_nonce": getattr(g, "csp_nonce", ""),
         }
 
     @app.errorhandler(CSRFError)
@@ -390,6 +427,52 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             "success" if new_state else "warning",
         )
         return redirect(url_for("admin_users"))
+
+    @app.route("/healthz", methods=["GET"])
+    def healthz():
+        """Lightweight liveness probe."""
+        return jsonify({"status": "ok"}), 200
+
+    @app.route("/readyz", methods=["GET"])
+    def readyz():
+        """Readiness probe verifying mandatory DB/models and optional Redis."""
+        db_status = "ok"
+        try:
+            conn = get_connection(db_path)
+            try:
+                conn.execute("SELECT 1").fetchone()
+                tables = {
+                    r[0]
+                    for r in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+                if not {"tickets", "operators"}.issubset(tables):
+                    db_status = "unavailable"
+            finally:
+                conn.close()
+        except Exception:
+            db_status = "unavailable"
+
+        kwh_model_path = app.config.get("KWH_MODEL_PATH", Config.KWH_MODEL_PATH)
+        models_ok = os.path.exists(model_path) and os.path.exists(kwh_model_path)
+        models_status = "ok" if models_ok else "unavailable"
+
+        redis_status = ping_redis(
+            app.config.get("REDIS_URL", Config.REDIS_URL),
+            timeout_seconds=float(app.config.get("REDIS_TIMEOUT_SECONDS", 1.5)),
+        )
+
+        ready = db_status == "ok" and models_status == "ok"
+        payload = {
+            "status": "ready" if ready else "not_ready",
+            "checks": {
+                "database": db_status,
+                "models": models_status,
+                "redis": redis_status,
+            },
+        }
+        return jsonify(payload), (200 if ready else 503)
 
     @app.route("/", methods=["GET"])
     def index():

@@ -40,6 +40,14 @@ function fillDemoScenario(scenarioKey) {
   }
 }
 
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("[data-demo-scenario]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      fillDemoScenario(btn.getAttribute("data-demo-scenario"));
+    });
+  });
+});
+
 function initDashboardCharts(priorityData, categoryData) {
   const priorityCanvas = document.getElementById("priorityChart");
   if (priorityCanvas && typeof Chart !== "undefined") {

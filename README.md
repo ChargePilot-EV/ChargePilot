@@ -193,6 +193,7 @@ Open `http://127.0.0.1:5000` in your browser (`/` for Driver Intake, `/tickets` 
 - **Scenario C (Slow Charging / Thermal):** `CHG-MUM-309` / `SES-9003` / `TXN-5003` — `Slow Charging`, `P3`, thermal derating (`HighTemperature`).
 
 ### Key Routes & API Endpoints
+- `GET /healthz`, `GET /readyz` — Public liveness and dependency readiness probes (SQLite, ML models, optional Redis)
 - `GET /`, `POST /submit-ticket`, `GET /confirmation/<ticket_id>` — Public Driver Ticket Intake & Confirmation (CSRF protected, no login required)
 - `GET /login`, `POST /login`, `POST /logout` — Rate-limited Operator Login & Session-Invalidating Logout
 - `GET /tickets`, `GET /tickets/export` — Protected Ticket History & Safe CSV Export (`24h`/`48h`/`7d` + search/status/category/priority)
@@ -217,11 +218,28 @@ Open `http://127.0.0.1:5000` in your browser (`/` for Driver Intake, `/tickets` 
 - **CSRF & Session Security:**
   - `Flask-WTF` `CSRFProtect` is enabled on all `POST` forms and AJAX `fetch()` requests (`X-CSRFToken`).
   - `SESSION_COOKIE_HTTPONLY = True`, `SESSION_COOKIE_SAMESITE = Lax`, configurable `SESSION_LIFETIME_MINUTES=60`, and login rate limiting (`5` failed attempts per `300s` per IP+username).
-  - For HTTPS production deployment, set `SESSION_COOKIE_SECURE=1`, `FLASK_DEBUG=0`, and a strong random `SECRET_KEY` in `.env` (never commit `.env`).
+  - For HTTPS production deployment, set `SESSION_COOKIE_SECURE=1`, `HSTS_ENABLED=1`, `FLASK_DEBUG=0`, `TRUST_PROXY_COUNT=1` (if behind a reverse proxy), and a strong random `SECRET_KEY` in `.env` (never commit `.env`).
 
 ---
 
-## 20. Known Limitations & Future Improvements
+## 20. Production WSGI, Optional Redis, CSP & Provider Interfaces (Phase G)
+
+- **Running via Production WSGI (Windows PowerShell — Waitress):**
+  ```powershell
+  .\.venv\Scripts\waitress-serve.exe --host=127.0.0.1 --port=5000 --threads=4 wsgi:application
+  ```
+  *(Or `.\.venv\Scripts\python.exe wsgi.py`; on Linux containers, use `gunicorn -w 2 --threads 4 -b 0.0.0.0:5000 wsgi:application` per `Procfile`.)*
+- **Optional Redis (`REDIS_URL`):** Leave `REDIS_URL` empty for zero-dependency local development (in-memory rate limiting & bounded LRU caches). Set `REDIS_URL=redis://localhost:6379/0` in multi-worker production to share login rate limits and ACN analytics caches; on Redis timeout/failure, ChargePilot logs a warning and falls back safely to in-memory state.
+- **Content Security Policy (CSP) & Reverse Proxy:** `CSP_ENABLED=1` emits per-request nonces (`csp_nonce`) for inline dashboard scripts and restricts external assets to `https://cdn.jsdelivr.net`. `ProxyFix` is disabled by default (`TRUST_PROXY_COUNT=0`) and only trusts the exact configured proxy hop count.
+- **SQLite Online Backup:**
+  ```powershell
+  sqlite3 instance/chargepilot.db ".backup instance/chargepilot_backup.db"
+  ```
+- **Future Provider Interfaces (`integrations/interfaces.py`):** `OCPPConnector`, `SessionTelemetryProvider`, `PaymentGatewayProvider`, and `ActionExecutor` `Protocol`s wrap the default `Simulated*` JSON/SQLite adapters so real CSMS/payment providers can be plugged in later without altering `agents.py` or bypassing human approval.
+
+---
+
+## 21. Known Limitations & Future Improvements
 
 ### Known Limitations
 - **Simulated Support Integrations:** OCPP 1.6 logs, session telemetry, payment records, refunds, and remote resets are simulated locally.

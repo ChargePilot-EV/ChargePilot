@@ -8,9 +8,14 @@ from functools import wraps
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
-from flask import abort, current_app, g, jsonify, redirect, request, session, url_for
+from flask import abort, current_app, g, has_app_context, jsonify, redirect, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from cache_backend import (
+    redis_rate_limit_check,
+    redis_rate_limit_record,
+    redis_rate_limit_reset,
+)
 from database import get_connection, utc_now_iso
 
 VALID_ROLES = ("Admin", "Operator", "Viewer")
@@ -29,6 +34,15 @@ def clear_rate_limit_state() -> None:
         _IP_ATTEMPTS.clear()
 
 
+def _auth_redis_cfg() -> Tuple[str, float]:
+    if not has_app_context():
+        return "", 1.5
+    return (
+        (current_app.config.get("REDIS_URL") or "").strip(),
+        float(current_app.config.get("REDIS_TIMEOUT_SECONDS", 1.5)),
+    )
+
+
 def is_rate_limited(
     ip_address: str,
     username: str,
@@ -36,6 +50,19 @@ def is_rate_limited(
     window_seconds: int = 300,
 ) -> bool:
     """Return True if (ip, username) or overall IP exceeded failed attempt thresholds."""
+    redis_url, redis_timeout = _auth_redis_cfg()
+    if redis_url:
+        r_res = redis_rate_limit_check(
+            ip_address,
+            username,
+            max_attempts=max_attempts,
+            window_seconds=window_seconds,
+            redis_url=redis_url,
+            timeout_seconds=redis_timeout,
+        )
+        if r_res is not None:
+            return r_res
+
     ip_key = ip_address or "unknown"
     key = (ip_key, (username or "").strip().lower())
     now = time.monotonic()
@@ -55,6 +82,16 @@ def record_failed_attempt(
     window_seconds: int = 300,
 ) -> int:
     """Record a failed login timestamp and return current failure count in window."""
+    redis_url, redis_timeout = _auth_redis_cfg()
+    if redis_url:
+        redis_rate_limit_record(
+            ip_address,
+            username,
+            window_seconds=window_seconds,
+            redis_url=redis_url,
+            timeout_seconds=redis_timeout,
+        )
+
     ip_key = ip_address or "unknown"
     key = (ip_key, (username or "").strip().lower())
     now = time.monotonic()
@@ -71,6 +108,14 @@ def record_failed_attempt(
 
 def reset_failed_attempts(ip_address: str, username: str) -> None:
     """Clear failed login counters for (ip, username) after a valid login."""
+    redis_url, redis_timeout = _auth_redis_cfg()
+    if redis_url:
+        redis_rate_limit_reset(
+            ip_address,
+            username,
+            redis_url=redis_url,
+            timeout_seconds=redis_timeout,
+        )
     key = (ip_address or "unknown", (username or "").strip().lower())
     with _RATE_LOCK:
         _FAILED_ATTEMPTS.pop(key, None)

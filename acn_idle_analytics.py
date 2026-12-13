@@ -3,8 +3,16 @@
 from collections import OrderedDict, defaultdict
 from typing import Any, Dict, List, Optional
 
-from acn_analytics import MAX_CACHE_ENTRIES, _cache_get, _cache_set, _percentile, _to_local_datetime
+from acn_analytics import (
+    MAX_CACHE_ENTRIES,
+    _cache_get,
+    _cache_set,
+    _percentile,
+    _redis_cache_cfg,
+    _to_local_datetime,
+)
 from acn_ingestion import parse_acn_timestamp
+from cache_backend import redis_get_json, redis_set_json
 from database import get_connection, init_db
 
 _IDLE_CACHE: "OrderedDict[Any, Dict[str, Any]]" = OrderedDict()
@@ -34,10 +42,17 @@ def get_deep_idle_analytics(db_path: Optional[str] = None) -> Dict[str, Any]:
             "SELECT MAX(id) FROM acn_dataset_imports WHERE is_synthetic_sample = 0"
         ).fetchone()[0]
         cache_key = (db_path or "__default__", real_cnt, max_imp)
+        redis_url, redis_timeout = _redis_cache_cfg()
+        redis_key = f"cp:idle:{real_cnt}:{max_imp}"
         if real_cnt > 0:
             cached = _cache_get(_IDLE_CACHE, cache_key)
             if cached is not None:
                 return cached
+            if redis_url:
+                r_cached = redis_get_json(redis_key, redis_url, timeout_seconds=redis_timeout)
+                if r_cached is not None:
+                    _cache_set(_IDLE_CACHE, cache_key, r_cached, max_entries=MAX_CACHE_ENTRIES)
+                    return r_cached
 
         rows = conn.execute(
             """
@@ -243,4 +258,12 @@ def get_deep_idle_analytics(db_path: Optional[str] = None) -> Dict[str, Any]:
         },
     }
     _cache_set(_IDLE_CACHE, cache_key, result, max_entries=MAX_CACHE_ENTRIES)
+    if redis_url and real_cnt > 0:
+        redis_set_json(
+            redis_key,
+            result,
+            ttl_seconds=3600,
+            redis_url=redis_url,
+            timeout_seconds=redis_timeout,
+        )
     return result

@@ -2,10 +2,13 @@
 
 from collections import OrderedDict, defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from flask import current_app, has_app_context
+
 from acn_ingestion import parse_acn_timestamp
+from cache_backend import redis_get_json, redis_set_json
 from database import get_connection, init_db
 
 
@@ -63,6 +66,15 @@ def _cache_get(cache: "OrderedDict[Any, Dict[str, Any]]", key: Any) -> Optional[
         cache.move_to_end(key)
         return cache[key]
     return None
+
+
+def _redis_cache_cfg() -> Tuple[str, float]:
+    if not has_app_context():
+        return "", 1.5
+    return (
+        (current_app.config.get("REDIS_URL") or "").strip(),
+        float(current_app.config.get("REDIS_TIMEOUT_SECONDS", 1.5)),
+    )
 
 
 def _cache_set(
@@ -231,6 +243,13 @@ def get_acn_analytics(db_path: Optional[str] = None) -> Dict[str, Any]:
             cached = _cache_get(_ANALYTICS_CACHE, cache_key)
             if cached is not None:
                 return cached
+            redis_url, redis_timeout = _redis_cache_cfg()
+            redis_key = f"cp:acn:{real_count}:{synthetic_count}:{latest_id}:real"
+            if redis_url:
+                r_cached = redis_get_json(redis_key, redis_url, timeout_seconds=redis_timeout)
+                if r_cached is not None:
+                    _cache_set(_ANALYTICS_CACHE, cache_key, r_cached)
+                    return r_cached
             session_rows = conn.execute(
                 """
                 SELECT s.* FROM acn_sessions s
@@ -249,6 +268,13 @@ def get_acn_analytics(db_path: Optional[str] = None) -> Dict[str, Any]:
             cached = _cache_get(_ANALYTICS_CACHE, cache_key)
             if cached is not None:
                 return cached
+            redis_url, redis_timeout = _redis_cache_cfg()
+            redis_key = f"cp:acn:{real_count}:{synthetic_count}:{latest_id}:fallback"
+            if redis_url:
+                r_cached = redis_get_json(redis_key, redis_url, timeout_seconds=redis_timeout)
+                if r_cached is not None:
+                    _cache_set(_ANALYTICS_CACHE, cache_key, r_cached)
+                    return r_cached
             session_rows = conn.execute(
                 "SELECT * FROM acn_sessions ORDER BY connection_time ASC"
             ).fetchall()
@@ -591,4 +617,13 @@ def get_acn_analytics(db_path: Optional[str] = None) -> Dict[str, Any]:
         },
     }
     _cache_set(_ANALYTICS_CACHE, cache_key, result)
+    redis_url, redis_timeout = _redis_cache_cfg()
+    if redis_url and (real_count > 0 or synthetic_count > 0):
+        redis_set_json(
+            f"cp:acn:{cache_key[1]}:{cache_key[2]}:{cache_key[3]}:{cache_key[4]}",
+            result,
+            ttl_seconds=3600,
+            redis_url=redis_url,
+            timeout_seconds=redis_timeout,
+        )
     return result

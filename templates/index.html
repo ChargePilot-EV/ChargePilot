@@ -73,15 +73,15 @@
         <p class="small text-secondary mb-2">
           Populate the form with realistic test fixtures for live academic demonstration:
         </p>
-        <button type="button" class="btn btn-cp-outline text-start" onclick="fillDemoScenario('scenarioA')">
+        <button type="button" class="btn btn-cp-outline text-start" data-demo-scenario="scenarioA">
           <strong class="d-block text-danger">Scenario A: Critical Payment Failure</strong>
           <span class="small text-secondary">INR 500 captured, 0 kWh, Faulted charger</span>
         </button>
-        <button type="button" class="btn btn-cp-outline text-start" onclick="fillDemoScenario('scenarioB')">
+        <button type="button" class="btn btn-cp-outline text-start" data-demo-scenario="scenarioB">
           <strong class="d-block text-warning">Scenario B: Insufficient Evidence</strong>
           <span class="small text-secondary">Unknown charger/session/payment records</span>
         </button>
-        <button type="button" class="btn btn-cp-outline text-start" onclick="fillDemoScenario('slowCharging')">
+        <button type="button" class="btn btn-cp-outline text-start" data-demo-scenario="slowCharging">
           <strong class="d-block text-info">Scenario C: Slow Charging (Thermal)</strong>
           <span class="small text-secondary">60 kW DC throttled to 12 kW</span>
         </button>

@@ -52,6 +52,16 @@ class Config:
     LOGIN_RATE_LIMIT_MAX_ATTEMPTS = int(os.getenv("LOGIN_RATE_LIMIT_MAX_ATTEMPTS", "5"))
     LOGIN_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "300"))
 
+    # Phase G: WSGI, Optional Redis, Reverse Proxy, CSP, HSTS & Provider Mode
+    WSGI_HOST = os.getenv("WSGI_HOST", "127.0.0.1")
+    WSGI_THREADS = int(os.getenv("WSGI_THREADS", "4"))
+    REDIS_URL = (os.getenv("REDIS_URL") or "").strip()
+    REDIS_TIMEOUT_SECONDS = float(os.getenv("REDIS_TIMEOUT_SECONDS", "1.5"))
+    TRUST_PROXY_COUNT = int(os.getenv("TRUST_PROXY_COUNT", "0"))
+    CSP_ENABLED = os.getenv("CSP_ENABLED", "1") == "1"
+    HSTS_ENABLED = os.getenv("HSTS_ENABLED", "0") == "1"
+    DIAGNOSTIC_PROVIDER_MODE = (os.getenv("DIAGNOSTIC_PROVIDER_MODE") or "simulated").strip().lower()
+
     CATEGORIES = [
         "Payment Failure",
         "Charging Session Failure",

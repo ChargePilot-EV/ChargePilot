@@ -739,7 +739,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
   document.addEventListener("DOMContentLoaded", function () {
     const importForm = document.getElementById("acnImportForm");
     const importBtn = document.getElementById("acnImportBtn");
