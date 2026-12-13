@@ -63,12 +63,18 @@
         {% endif %}
 
         <div class="d-flex flex-wrap gap-2">
+          {% if current_user or not auth_enabled %}
           <a href="{{ url_for('ticket_detail', ticket_id=ticket.ticket_id) }}" class="btn btn-cp-primary">
             Inspect Full Agent Trace &amp; Actions
           </a>
           <a href="{{ url_for('dashboard') }}" class="btn btn-cp-outline">
             Open Operator Dashboard
           </a>
+          {% else %}
+          <a href="{{ url_for('login') }}" class="btn btn-cp-outline">
+            Operator Sign In
+          </a>
+          {% endif %}
           <a href="{{ url_for('index') }}" class="btn btn-cp-outline">
             Submit Another Ticket
           </a>

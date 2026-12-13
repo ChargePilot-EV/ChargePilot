@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 import joblib
@@ -27,6 +28,34 @@ FORBIDDEN_FUTURE_COLUMNS = {
     "duration_minutes",
     "idle_minutes",
 }
+
+_KWH_MODEL_LOCK = threading.Lock()
+_KWH_MODEL_CACHE: Dict[Tuple[str, float], Dict[str, Any]] = {}
+
+
+def clear_kwh_model_cache() -> None:
+    """Clear the process-local cached kWh predictor pipeline (used in tests or after retraining)."""
+    with _KWH_MODEL_LOCK:
+        _KWH_MODEL_CACHE.clear()
+
+
+def _load_kwh_artifact(path: str) -> Dict[str, Any]:
+    """Load kWh predictor joblib artifact once per (resolved_path, mtime) in process memory."""
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"kWh predictor model not found at {path}. Train models first."
+        )
+    abs_path = os.path.abspath(path)
+    mtime = os.path.getmtime(abs_path)
+    cache_key = (abs_path, mtime)
+    with _KWH_MODEL_LOCK:
+        cached = _KWH_MODEL_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        artifact = joblib.load(abs_path)
+        _KWH_MODEL_CACHE.clear()
+        _KWH_MODEL_CACHE[cache_key] = artifact
+        return artifact
 
 
 def extract_ml_dataset(db_path: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -321,12 +350,7 @@ def predict_session_kwh(
     Safely handles unseen stations/users and missing/null user_id.
     """
     path = model_path or Config.KWH_MODEL_PATH
-    if not os.path.exists(path):
-        raise FileNotFoundError(
-            f"kWh predictor model not found at {path}. Train models first."
-        )
-
-    artifact = joblib.load(path)
+    artifact = _load_kwh_artifact(path)
     pipe: Pipeline = artifact["pipeline"]
     include_user = bool(artifact["include_user_id"])
 

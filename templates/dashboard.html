@@ -138,8 +138,15 @@
           <option value="{{ p }}" {% if selected_priority == p %}selected{% endif %}>Priority: {{ p }}</option>
         {% endfor %}
       </select>
+      <select name="date_range" class="form-select form-select-sm" style="width: auto;">
+        <option value="All" {% if (selected_date_range|default('All')) == 'All' %}selected{% endif %}>Time: All</option>
+        <option value="24h" {% if selected_date_range == '24h' %}selected{% endif %}>Last 24 Hours</option>
+        <option value="48h" {% if selected_date_range == '48h' %}selected{% endif %}>Last 48 Hours</option>
+        <option value="7d" {% if selected_date_range == '7d' %}selected{% endif %}>Last 7 Days</option>
+      </select>
       <button type="submit" class="btn btn-cp-primary btn-sm">Filter</button>
       <a href="{{ url_for('dashboard') }}" class="btn btn-cp-outline btn-sm">Clear</a>
+      <a id="dashboardExportCsvBtn" href="{{ url_for('export_tickets', search=search_query or '', status=selected_status, category=selected_category, priority=selected_priority, date_range=selected_date_range|default('All')) }}" class="btn btn-cp-outline btn-sm">Export CSV</a>
     </form>
   </div>
   <div class="table-responsive">
@@ -629,7 +636,12 @@
               </div>
               <div class="col-md-6">
                 <label class="form-label">Station ID</label>
-                <input type="text" class="form-control form-control-sm cp-mono" id="predStation" value="2-39-139-28" required>
+                <input type="text" class="form-control form-control-sm cp-mono" id="predStation" list="acnStationList" value="2-39-139-28" required>
+                <datalist id="acnStationList">
+                  {% for st in acn_analytics.station_stats %}
+                  <option value="{{ st.station_id }}">{{ st.station_id }} ({{ st.sessions }} sessions)</option>
+                  {% endfor %}
+                </datalist>
               </div>
               <div class="col-md-6">
                 <label class="form-label">User ID (optional)</label>

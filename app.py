@@ -437,6 +437,17 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         )
         return redirect(url_for("admin_users"))
 
+    @app.route("/favicon.ico", methods=["GET"])
+    def favicon():
+        """Serve a lightweight inline SVG favicon to prevent browser 404s."""
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+            '<rect width="32" height="32" rx="6" fill="#0b1220"/>'
+            '<rect x="7" y="7" width="18" height="18" rx="4" fill="#06b6d4"/>'
+            "</svg>"
+        )
+        return Response(svg, mimetype="image/svg+xml")
+
     @app.route("/healthz", methods=["GET"])
     def healthz():
         """Lightweight liveness probe."""
@@ -721,6 +732,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         status = request.args.get("status", "All")
         category = request.args.get("category", "All")
         priority = request.args.get("priority", "All")
+        date_range = request.args.get("date_range", "All")
         search = request.args.get("search", "")
 
         metrics = get_dashboard_metrics(db_path=db_path)
@@ -733,6 +745,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             category=category,
             priority=priority,
             search=search,
+            date_range=date_range,
             db_path=db_path,
         )
         return render_template(
@@ -747,6 +760,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             selected_status=status,
             selected_category=category,
             selected_priority=priority,
+            selected_date_range=date_range,
             search_query=search,
         )
 
