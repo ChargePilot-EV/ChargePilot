@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Module 05 – Actions & Escalation – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <h1 class="cp-page-title">Module 05 — Actions &amp; Escalation</h1>
+  <p class="cp-page-subtitle mb-0">
+    Five-agent orchestration trace, validation confidence breakdown, human-in-the-loop action approvals, and escalation controls.
+  </p>
+</div>
+
+{% include "_ticket_selector.html" %}
+
+{% if not selected_ticket %}
+<div class="cp-card">
+  <div class="cp-card-body text-center py-5">
+    <h2 class="fs-5 text-light mb-2">No Ticket Loaded</h2>
+    <p class="small text-secondary mb-3">
+      Choose a ticket above to inspect its five-agent trace, approve or reject simulated actions, and manage escalation status.
+    </p>
+    <a href="{{ url_for('ticket_history') }}" class="btn btn-cp-outline btn-sm">Browse Ticket History</a>
+  </div>
+</div>
+{% else %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="cp-card mb-4">
+      <div class="cp-card-header">Action Engine (Human-in-the-Loop Governance)</div>
+      <div class="cp-card-body d-flex flex-column gap-3">
+        {% for act in selected_ticket.actions %}
+        <div class="p-3 rounded border border-secondary border-opacity-25">
+          <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
+            <strong class="small">{{ act.action_label }}</strong>
+            <span class="badge text-wrap text-start {% if act.approval_status == 'Approved' %}badge-status-resolved{% elif act.approval_status == 'Rejected' %}badge-status-escalated{% elif act.approval_status == 'Pending' %}badge-status-pending{% else %}badge-status-open{% endif %}">
+              {% if act.approval_status == 'Pending' %}Awaiting Approval
+              {% elif act.approval_status == 'Approved' %}Approved (Simulated)
+              {% elif act.approval_status == 'Rejected' %}Rejected (Not Executed)
+              {% elif act.approval_status == 'Not Required' %}Informational (No Approval Required)
+              {% else %}{{ act.approval_status }}{% endif %}
+            </span>
+          </div>
+          <div class="small text-secondary mb-2">{{ act.operator_note }}</div>
+          {% if act.requires_approval and act.approval_status == 'Pending' %}
+            {% if can_operate %}
+            <form method="POST" action="{{ url_for('decide_action', action_id=act.id) }}" class="d-flex flex-wrap gap-2 align-items-center">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="{{ url_for('module_actions', ticket_id=selected_ticket.ticket_id) }}">
+              <input type="text" name="note" aria-label="Operator decision note" class="form-control form-control-sm" placeholder="Operator note (optional)">
+              <button type="submit" name="decision" value="Approve" class="btn btn-sm btn-success">Approve</button>
+              <button type="submit" name="decision" value="Reject" class="btn btn-sm btn-outline-danger">Reject</button>
+            </form>
+            {% else %}
+            <div class="small text-secondary">Read-only (Viewer): Operator or Admin role required to approve/reject.</div>
+            {% endif %}
+          {% elif act.approved_by %}
+          <div class="small text-secondary">Reviewed by: {{ act.approved_by }}</div>
+          {% endif %}
+        </div>
+        {% else %}
+        <div class="small text-secondary">No recommended actions recorded for this ticket.</div>
+        {% endfor %}
+
+        {% if can_operate %}
+        <form method="POST" action="{{ url_for('change_ticket_status', ticket_id=selected_ticket.ticket_id) }}" class="pt-2 border-top border-secondary border-opacity-25 d-flex flex-wrap gap-2 align-items-center">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ url_for('module_actions', ticket_id=selected_ticket.ticket_id) }}">
+          <select name="status" aria-label="Update ticket status" class="form-select form-select-sm">
+            {% for s in ['In Review', 'Pending Approval', 'Escalated', 'Resolved', 'Closed'] %}
+              <option value="{{ s }}" {% if selected_ticket.status == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-cp-outline btn-sm text-nowrap">Update Status</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if selected_ticket.resolution %}
+    <div class="cp-card">
+      <div class="cp-card-header">Resolution Plan &amp; Driver Instructions</div>
+      <div class="cp-card-body small">
+        <div class="text-secondary text-uppercase mb-1">Recommended Next Steps</div>
+        <ol class="ps-3 mb-3">
+          {% for step in selected_ticket.resolution.recommended_steps %}
+            <li class="mb-1">{{ step }}</li>
+          {% endfor %}
+        </ol>
+        <div class="text-secondary text-uppercase mb-1">Driver-Facing Instructions</div>
+        <div class="p-2 rounded border border-secondary border-opacity-25 text-light">
+          {{ selected_ticket.resolution.driver_instructions }}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-5">
+    <div class="cp-card mb-4">
+      <div class="cp-card-header">Validation Confidence Breakdown</div>
+      <div class="cp-card-body">
+        <div class="d-flex justify-content-between align-items-baseline mb-2">
+          <span class="small text-secondary">Combined Heuristic Score</span>
+          <span class="fs-4 fw-bold text-info cp-mono">{{ "%.2f"|format(selected_ticket.combined_confidence or 0) }}</span>
+        </div>
+        <div class="row g-2 small mb-2">
+          <div class="col-6 col-sm-4">
+            <div class="text-secondary">Diagnosis (40%)</div>
+            <div class="cp-mono fw-semibold">{{ "%.2f"|format(selected_ticket.diagnosis_confidence or 0) }}</div>
+          </div>
+          <div class="col-6 col-sm-4">
+            <div class="text-secondary">Retrieval (40%)</div>
+            <div class="cp-mono fw-semibold">{{ "%.2f"|format(selected_ticket.retrieval_similarity or 0) }}</div>
+          </div>
+          <div class="col-12 col-sm-4">
+            <div class="text-secondary">Completeness (20%)</div>
+            <div class="cp-mono fw-semibold">{{ "%.2f"|format(selected_ticket.resolution_completeness or 0) }}</div>
+          </div>
+        </div>
+        {% if selected_ticket.resolution %}
+          <div class="small text-secondary mt-2">{{ selected_ticket.resolution.validation_explanation }}</div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if selected_ticket.resolution and selected_ticket.resolution.agent_trace %}
+    <div class="cp-card">
+      <div class="cp-card-header">5-Agent Execution Trace</div>
+      <div class="cp-card-body">
+        {% for step in selected_ticket.resolution.agent_trace %}
+        <div class="cp-trace-item">
+          <div class="small fw-semibold text-info">Step {{ step.step }} · {{ step.agent }}</div>
+          <div class="small text-secondary">{{ step.summary }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

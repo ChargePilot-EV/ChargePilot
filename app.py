@@ -194,6 +194,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             "auth_enabled": auth_enabled,
             "can_operate": can_operate,
             "csp_nonce": getattr(g, "csp_nonce", ""),
+            "selected_ticket_id": session.get("selected_ticket_id") if (user or not auth_enabled) else None,
         }
 
     @app.errorhandler(CSRFError)
@@ -743,6 +744,8 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             flash(f"Ticket {ticket_id} not found.", "warning")
             return redirect(url_for("ticket_history"))
 
+        session["selected_ticket_id"] = ticket_id
+
         routing_info = None
         for ev in ticket.get("audit_logs") or []:
             if ev.get("event_type") == "TICKET_CLASSIFIED":
@@ -794,6 +797,9 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             f"Action #{action_id} marked as {updated['approval_status']}.",
             "success" if updated["approval_status"] == "Approved" else "warning",
         )
+        next_url = (request.form.get("next") or "").strip()
+        if next_url and is_safe_redirect_url(next_url):
+            return redirect(next_url)
         return redirect(url_for("ticket_detail", ticket_id=updated["ticket_id"]))
 
     @app.route("/tickets/<ticket_id>/status", methods=["POST"])
@@ -822,7 +828,106 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             db_path=db_path,
         )
         flash(f"Ticket {ticket_id} status updated to {new_status}.", "success")
+        next_url = (request.form.get("next") or "").strip()
+        if next_url and is_safe_redirect_url(next_url):
+            return redirect(next_url)
         return redirect(url_for("ticket_detail", ticket_id=ticket_id))
+
+    def _resolve_shared_ticket():
+        """Load the persisted ticket selected via query string or session without rerunning AI pipelines."""
+        available_tickets = list_tickets(db_path=db_path)
+        selected_ticket = None
+        if "ticket_id" in request.args:
+            req_tid = (request.args.get("ticket_id") or "").strip()
+            if req_tid:
+                selected_ticket = get_ticket_details(req_tid, db_path=db_path)
+                if selected_ticket:
+                    session["selected_ticket_id"] = req_tid
+                else:
+                    flash(f"Ticket {req_tid} was not found.", "warning")
+                    session.pop("selected_ticket_id", None)
+            else:
+                session.pop("selected_ticket_id", None)
+        else:
+            sess_tid = session.get("selected_ticket_id")
+            if sess_tid:
+                selected_ticket = get_ticket_details(sess_tid, db_path=db_path)
+                if not selected_ticket:
+                    session.pop("selected_ticket_id", None)
+        return selected_ticket, available_tickets
+
+    @app.route("/modules/classification", methods=["GET"])
+    @login_required
+    def module_classification():
+        """Module 02: Persisted NLP classification, confidence band, and severity triage view."""
+        selected_ticket, available_tickets = _resolve_shared_ticket()
+        band_info = None
+        triage_events = []
+        if selected_ticket:
+            band_info = classify_confidence_band(selected_ticket.get("classification_confidence"))
+            for ev in selected_ticket.get("audit_logs") or []:
+                if ev.get("event_type") in ("TICKET_CLASSIFIED", "PRIORITY_ASSIGNED"):
+                    triage_events.append(ev)
+                    if ev.get("event_type") == "TICKET_CLASSIFIED":
+                        meta = ev.get("metadata") or {}
+                        if "confidence_band" in meta and "routing_reason" in meta:
+                            band_info = {
+                                "confidence_band": meta["confidence_band"],
+                                "human_review_required": bool(meta.get("human_review_required")),
+                                "routing_reason": meta["routing_reason"],
+                            }
+        return render_template(
+            "module_classification.html",
+            selected_ticket=selected_ticket,
+            available_tickets=available_tickets,
+            band_info=band_info,
+            triage_events=triage_events,
+        )
+
+    @app.route("/modules/diagnostics", methods=["GET"])
+    @login_required
+    def module_diagnostics():
+        """Module 03: Persisted multi-source OCPP, session telemetry, and payment diagnostics."""
+        selected_ticket, available_tickets = _resolve_shared_ticket()
+        return render_template(
+            "module_diagnostics.html",
+            selected_ticket=selected_ticket,
+            available_tickets=available_tickets,
+        )
+
+    @app.route("/modules/retrieval", methods=["GET"])
+    @login_required
+    def module_retrieval():
+        """Module 04: Persisted KB cosine-similarity matches and EV SOP corpus browser."""
+        selected_ticket, available_tickets = _resolve_shared_ticket()
+        kb_query = (request.args.get("kb_query") or "").strip()
+        all_articles = orchestrator.retriever.articles
+        if kb_query:
+            q_lower = kb_query.lower()
+            kb_articles = [
+                a for a in all_articles
+                if q_lower in (a.get("title", "") + " " + a.get("category", "") + " " + a.get("summary", "") + " " + a.get("id", "")).lower()
+            ]
+        else:
+            kb_articles = all_articles
+        return render_template(
+            "module_retrieval.html",
+            selected_ticket=selected_ticket,
+            available_tickets=available_tickets,
+            kb_articles=kb_articles,
+            kb_query=kb_query,
+        )
+
+    @app.route("/modules/actions", methods=["GET"])
+    @login_required
+    def module_actions():
+        """Module 05: Five-agent execution trace, human-in-the-loop actions, and escalation."""
+        selected_ticket, available_tickets = _resolve_shared_ticket()
+        return render_template(
+            "module_actions.html",
+            selected_ticket=selected_ticket,
+            available_tickets=available_tickets,
+        )
 
     @app.route("/dashboard", methods=["GET"])
     @login_required

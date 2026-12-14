@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Module 02 – NLP Classification & Triage – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <h1 class="cp-page-title">Module 02 — NLP Classification &amp; Triage</h1>
+  <p class="cp-page-subtitle mb-0">
+    Persisted TF-IDF + Logistic Regression classification, heuristic confidence band, and P1–P4 severity assignment.
+  </p>
+</div>
+
+{% include "_ticket_selector.html" %}
+
+{% if not selected_ticket %}
+<div class="cp-card">
+  <div class="cp-card-body text-center py-5">
+    <h2 class="fs-5 text-light mb-2">No Ticket Loaded</h2>
+    <p class="small text-secondary mb-3">
+      Choose a ticket above or open any ticket from <a href="{{ url_for('ticket_history') }}" class="text-info text-decoration-none">Ticket History</a> to inspect its persisted NLP classification and triage reasoning.
+    </p>
+    <a href="{{ url_for('index') }}" class="btn btn-cp-outline btn-sm">Go to Module 01 (Ticket Intake)</a>
+  </div>
+</div>
+{% else %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="cp-card h-100">
+      <div class="cp-card-header">ML Classifier Output</div>
+      <div class="cp-card-body">
+        <div class="mb-3">
+          <div class="small text-secondary text-uppercase">Predicted Category</div>
+          <div class="fs-5 fw-bold text-info">{{ selected_ticket.category or 'Unclassified' }}</div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-6">
+            <div class="p-3 rounded border border-secondary border-opacity-25">
+              <div class="small text-secondary">Heuristic Confidence</div>
+              <div class="fs-4 fw-bold cp-mono text-light">{{ "%.2f"|format(selected_ticket.classification_confidence or 0) }}</div>
+              <div class="small text-info">Band: {{ band_info.confidence_band }}</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-3 rounded border border-secondary border-opacity-25">
+              <div class="small text-secondary">Assigned Priority</div>
+              <div class="mt-1">
+                <span class="badge badge-{{ (selected_ticket.priority or 'p4')|lower }} fs-6">{{ selected_ticket.priority or '-' }}</span>
+              </div>
+              <div class="small text-secondary mt-2">
+                Review: <strong class="text-light">{{ 'Required' if band_info.human_review_required else 'Standard' }}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="p-3 rounded border border-secondary border-opacity-25 small">
+          <div class="text-secondary text-uppercase mb-1">Confidence Routing Decision</div>
+          <div class="text-light">{{ band_info.routing_reason }}</div>
+        </div>
+        <div class="small text-secondary mt-3">
+          Note: Logistic Regression probability scores are heuristic confidence indicators on an academic dataset, not calibrated production probabilities.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="cp-card mb-4">
+      <div class="cp-card-header">Driver Complaint Text</div>
+      <div class="cp-card-body">
+        <p class="mb-0 small text-light">{{ selected_ticket.issue_description }}</p>
+      </div>
+    </div>
+
+    <div class="cp-card">
+      <div class="cp-card-header">Persisted Classification &amp; Severity Audit Events</div>
+      <div class="cp-card-body">
+        {% if triage_events %}
+          {% for ev in triage_events %}
+          <div class="cp-trace-item">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="cp-mono text-info small fw-semibold">{{ ev.event_type }}</span>
+              <span class="small text-secondary">{{ ev.created_at }}</span>
+            </div>
+            <div class="small text-light">{{ ev.details }}</div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="small text-secondary">No persisted classification or priority audit events found for this ticket.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

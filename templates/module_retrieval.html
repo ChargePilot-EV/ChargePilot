@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Module 04 – Knowledge Base & Retrieval – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <h1 class="cp-page-title">Module 04 — Knowledge Base &amp; Retrieval</h1>
+  <p class="cp-page-subtitle mb-0">
+    Persisted TF-IDF cosine similarity retrieval results for the selected ticket and full EV SOP reference corpus.
+  </p>
+</div>
+
+{% include "_ticket_selector.html" %}
+
+{% if selected_ticket %}
+<div class="cp-card mb-4">
+  <div class="cp-card-header d-flex justify-content-between align-items-center">
+    <span>Retrieved SOP Articles for {{ selected_ticket.ticket_id }}</span>
+    <span class="cp-mono text-info small">Top Similarity: {{ "%.2f"|format(selected_ticket.retrieval_similarity or 0) }}</span>
+  </div>
+  <div class="cp-card-body">
+    {% if selected_ticket.resolution and selected_ticket.resolution.retrieved_articles %}
+      <div class="row g-3">
+        {% for art in selected_ticket.resolution.retrieved_articles %}
+        <div class="col-md-4">
+          <div class="p-3 rounded border border-secondary border-opacity-25 h-100">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+              <span class="cp-mono text-info small">{{ art.id }}</span>
+              <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">Sim: {{ "%.2f"|format(art.similarity) }}</span>
+            </div>
+            <h2 class="fs-6 fw-semibold text-light mb-1">{{ art.title }}</h2>
+            <div class="small text-secondary mb-2">{{ art.source_ref }}</div>
+            {% if art.summary %}
+              <p class="small text-light mb-0">{{ art.summary }}</p>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="small text-secondary">
+        No EV SOP articles met the positive cosine similarity threshold for this ticket.
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<div class="cp-card mb-4">
+  <div class="cp-card-body text-center py-4">
+    <p class="small text-secondary mb-0">
+      No ticket selected. Choose a ticket above to view its persisted cosine-similarity matches, or browse the full EV SOP corpus below.
+    </p>
+  </div>
+</div>
+{% endif %}
+
+<div class="cp-card">
+  <div class="cp-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span>EV Support Knowledge Base Corpus ({{ kb_articles|length }} SOP Articles)</span>
+    <form method="GET" action="{{ url_for('module_retrieval') }}" class="d-flex gap-2">
+      {% if selected_ticket %}
+        <input type="hidden" name="ticket_id" value="{{ selected_ticket.ticket_id }}">
+      {% endif %}
+      <input type="text" name="kb_query" aria-label="Filter knowledge base articles" class="form-control form-control-sm" value="{{ kb_query or '' }}" placeholder="Filter SOPs by keyword...">
+      <button type="submit" class="btn btn-cp-outline btn-sm">Filter</button>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="table cp-table">
+      <thead>
+        <tr>
+          <th>SOP ID</th>
+          <th>Title</th>
+          <th>Category</th>
+          <th>Summary</th>
+          <th>Source Reference</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for art in kb_articles %}
+        <tr>
+          <td class="cp-mono text-info">{{ art.id }}</td>
+          <td class="fw-semibold">{{ art.title }}</td>
+          <td class="small">{{ art.category }}</td>
+          <td class="small text-secondary">{{ art.summary }}</td>
+          <td class="small cp-mono">{{ art.source_ref }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center text-secondary py-3">No SOP articles match your filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

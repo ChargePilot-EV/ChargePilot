@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Module 03 – Multi-Source Diagnostics – ChargePilot{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <h1 class="cp-page-title">Module 03 — Multi-Source Diagnostics</h1>
+  <p class="cp-page-subtitle mb-0">
+    Cross-source verification across simulated OCPP 1.6 charger logs, charging session telemetry, and payment gateway records.
+  </p>
+</div>
+
+{% include "_ticket_selector.html" %}
+
+{% if not selected_ticket %}
+<div class="cp-card">
+  <div class="cp-card-body text-center py-5">
+    <h2 class="fs-5 text-light mb-2">No Ticket Loaded</h2>
+    <p class="small text-secondary mb-3">
+      Choose a ticket above to inspect its persisted three-source OCPP, session, and payment diagnostic results.
+    </p>
+    <a href="{{ url_for('ticket_history') }}" class="btn btn-cp-outline btn-sm">Browse Ticket History</a>
+  </div>
+</div>
+{% elif not selected_ticket.diagnostic %}
+<div class="cp-card">
+  <div class="cp-card-body text-center py-4">
+    <p class="small text-secondary mb-0">No diagnostic record has been persisted for ticket <span class="cp-mono text-info">{{ selected_ticket.ticket_id }}</span>.</p>
+  </div>
+</div>
+{% else %}
+{% set d = selected_ticket.diagnostic %}
+{% set raw = d.raw_payload or {} %}
+<div class="cp-sim-banner mb-4">
+  <strong>Simulated Integration Notice:</strong> Diagnostic logs, session telemetry, and payment records are loaded from local JSON fixtures (<span class="cp-mono">{{ d.sources_found }}/3</span> sources matched).
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-md-4">
+    <div class="cp-card h-100">
+      <div class="cp-card-header d-flex justify-content-between align-items-center">
+        <span>1. OCPP 1.6 Charger Logs</span>
+        <span class="badge {% if raw.get('ocpp_found') %}badge-status-resolved{% else %}badge-status-escalated{% endif %}">
+          {{ 'Found' if raw.get('ocpp_found') else 'Missing' }}
+        </span>
+      </div>
+      <div class="cp-card-body small">
+        <div class="mb-2"><span class="text-secondary">Charger ID:</span> <span class="cp-mono text-info">{{ selected_ticket.charger_id }}</span></div>
+        <div class="mb-2"><span class="text-secondary">OCPP Status:</span> <strong class="text-light">{{ d.ocpp_status }}</strong></div>
+        <div class="mb-2"><span class="text-secondary">Error Code:</span> <span class="cp-mono text-warning">{{ d.ocpp_error_code }}</span></div>
+        <div><span class="text-secondary">Heartbeat:</span> <span class="text-light">{{ raw.get('heartbeat_status', 'Unknown') }}</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="cp-card h-100">
+      <div class="cp-card-header d-flex justify-content-between align-items-center">
+        <span>2. Session Telemetry</span>
+        <span class="badge {% if raw.get('session_found') %}badge-status-resolved{% else %}badge-status-escalated{% endif %}">
+          {{ 'Found' if raw.get('session_found') else 'Missing' }}
+        </span>
+      </div>
+      <div class="cp-card-body small">
+        <div class="mb-2"><span class="text-secondary">Session ID:</span> <span class="cp-mono text-info">{{ selected_ticket.session_id }}</span></div>
+        <div class="mb-2"><span class="text-secondary">Session Status:</span> <strong class="text-light">{{ d.session_status }}</strong></div>
+        <div class="mb-2"><span class="text-secondary">Energy Delivered:</span> <span class="cp-mono text-light">{{ d.energy_delivered_kwh if d.energy_delivered_kwh is not none else 'Unverified' }} kWh</span></div>
+        <div><span class="text-secondary">Billed Energy:</span> <span class="cp-mono text-light">{{ raw.get('billed_kwh') if raw.get('billed_kwh') is not none else 'N/A' }}</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="cp-card h-100">
+      <div class="cp-card-header d-flex justify-content-between align-items-center">
+        <span>3. Payment Gateway Record</span>
+        <span class="badge {% if raw.get('payment_found') %}badge-status-resolved{% else %}badge-status-escalated{% endif %}">
+          {{ 'Found' if raw.get('payment_found') else 'Missing' }}
+        </span>
+      </div>
+      <div class="cp-card-body small">
+        <div class="mb-2"><span class="text-secondary">Transaction ID:</span> <span class="cp-mono text-info">{{ selected_ticket.payment_tx_id }}</span></div>
+        <div class="mb-2"><span class="text-secondary">Payment Status:</span> <strong class="text-light">{{ d.payment_status }}</strong></div>
+        <div><span class="text-secondary">Amount (INR):</span> <span class="cp-mono text-light">{{ ('%.2f'|format(d.payment_amount_inr)) if d.payment_amount_inr is not none else 'Unverified' }}</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cp-card">
+  <div class="cp-card-header">Cross-Source Findings Summary</div>
+  <div class="cp-card-body">
+    <div class="p-3 rounded border border-secondary border-opacity-25 small text-light mb-3">
+      {{ d.findings_summary }}
+    </div>
+    {% if raw.get('cross_source_mismatch') %}
+      <div class="alert alert-warning py-2 px-3 small mb-0">
+        <strong>Cross-Source Mismatch Detected:</strong>
+        <ul class="mb-0 mt-1 ps-3">
+          {% for msg in raw.get('cross_source_details', []) %}
+            <li>{{ msg }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,45 @@
+<div class="cp-card mb-4">
+  <div class="cp-card-body py-3">
+    <div class="row g-3 align-items-center justify-content-between">
+      <div class="col-lg-6">
+        {% if selected_ticket %}
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span class="small text-secondary text-uppercase">Active Ticket Context:</span>
+            <span class="cp-mono fw-bold text-info fs-6">{{ selected_ticket.ticket_id }}</span>
+            <span class="badge badge-{{ (selected_ticket.priority or 'p4')|lower }}">{{ selected_ticket.priority or '-' }}</span>
+            <span class="badge {% if selected_ticket.status == 'Escalated' %}badge-status-escalated{% elif selected_ticket.status == 'Pending Approval' %}badge-status-pending{% elif selected_ticket.status in ('Resolved', 'Closed') %}badge-status-resolved{% else %}badge-status-open{% endif %}">
+              {{ selected_ticket.status }}
+            </span>
+          </div>
+          <div class="small text-secondary">
+            Driver: <span class="text-light">{{ selected_ticket.driver_name }}</span> ·
+            Charger: <span class="cp-mono text-info">{{ selected_ticket.charger_id }}</span> ·
+            Category: <span class="text-light">{{ selected_ticket.category or 'Unclassified' }}</span>
+          </div>
+        {% else %}
+          <div class="small fw-semibold text-warning mb-1">No Ticket Selected</div>
+          <div class="small text-secondary">
+            Select a persisted ticket from the selector to inspect its ML triage, diagnostics, retrieved SOPs, and agent actions.
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="col-lg-6">
+        <form method="GET" action="{{ request.path }}" class="d-flex flex-wrap gap-2 justify-content-lg-end align-items-center">
+          <select name="ticket_id" aria-label="Select ticket context" class="form-select form-select-sm" style="max-width: 310px;">
+            <option value="">-- Choose a ticket --</option>
+            {% for t in available_tickets %}
+              <option value="{{ t.ticket_id }}" {% if selected_ticket and selected_ticket.ticket_id == t.ticket_id %}selected{% endif %}>
+                {{ t.ticket_id }} · {{ t.priority or '-' }} · {{ t.category or 'Unclassified' }}
+              </option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-cp-primary btn-sm">Load Ticket</button>
+          {% if selected_ticket %}
+            <a href="{{ url_for('ticket_detail', ticket_id=selected_ticket.ticket_id) }}" class="btn btn-cp-outline btn-sm">Full Trace</a>
+          {% endif %}
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
