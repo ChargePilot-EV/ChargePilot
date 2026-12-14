@@ -65,7 +65,7 @@
               <td>
                 <form method="POST" action="{{ url_for('admin_change_role', operator_id=op.id) }}" class="d-flex gap-1 align-items-center">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <select name="role" class="form-select form-select-sm" style="width: auto;">
+                  <select name="role" aria-label="Role for {{ op.username }}" class="form-select form-select-sm" style="width: auto;">
                     {% for r in roles %}
                       <option value="{{ r }}" {% if op.role == r %}selected{% endif %}>{{ r }}</option>
                     {% endfor %}

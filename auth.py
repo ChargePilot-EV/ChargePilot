@@ -1,7 +1,9 @@
 """Authentication, RBAC, login rate-limiting, and security audit helpers for ChargePilot."""
 
 import json
+import os
 import re
+import sqlite3
 import threading
 import time
 from functools import wraps
@@ -23,6 +25,7 @@ USERNAME_REGEX = re.compile(r"^[a-zA-Z0-9_.-]{3,50}$")
 MIN_PASSWORD_LENGTH = 8
 
 _RATE_LOCK = threading.Lock()
+_BOOTSTRAP_LOCK = threading.Lock()
 _FAILED_ATTEMPTS: Dict[Tuple[str, str], List[float]] = {}
 _IP_ATTEMPTS: Dict[str, List[float]] = {}
 
@@ -223,6 +226,94 @@ def create_operator(
         return dict(row)
     finally:
         conn.close()
+
+
+def has_active_admin(db_path: Optional[str] = None) -> bool:
+    """Return True if at least one active Admin account exists in SQLite."""
+    conn = get_connection(db_path)
+    try:
+        cnt = conn.execute(
+            "SELECT COUNT(*) FROM operators WHERE role = 'Admin' AND is_active = 1"
+        ).fetchone()[0]
+        return int(cnt) > 0
+    finally:
+        conn.close()
+
+
+def bootstrap_initial_admin(
+    username: str,
+    password: str,
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Create the initial Admin account ONLY when no Admin account exists.
+    Uses both a process lock and SQLite BEGIN IMMEDIATE to prevent concurrent race conditions.
+    """
+    cleaned_username = (username or "").strip()
+    err = validate_username_password(cleaned_username, password)
+    if err:
+        raise ValueError(err)
+
+    now = utc_now_iso()
+    pw_hash = generate_password_hash(password)
+    with _BOOTSTRAP_LOCK:
+        conn = get_connection(db_path)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            existing_admins = conn.execute(
+                "SELECT COUNT(*) FROM operators WHERE role = 'Admin'"
+            ).fetchone()[0]
+            if int(existing_admins) > 0:
+                conn.rollback()
+                raise RuntimeError("An administrator account already exists. Initial bootstrap is disabled.")
+
+            conn.execute(
+                """
+                INSERT INTO operators (username, password_hash, role, is_active, created_at, updated_at)
+                VALUES (?, ?, 'Admin', 1, ?, ?)
+                """,
+                (cleaned_username, pw_hash, now, now),
+            )
+            conn.commit()
+            row = conn.execute(
+                "SELECT id, username, role, is_active, created_at, updated_at, last_login_at FROM operators WHERE username = ?",
+                (cleaned_username,),
+            ).fetchone()
+            return dict(row)
+        except Exception:
+            try:
+                conn.rollback()
+            except sqlite3.Error:
+                pass
+            raise
+        finally:
+            conn.close()
+
+
+def bootstrap_admin_from_env(db_path: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """
+    Optionally provision the initial Admin from CHARGEPILOT_INITIAL_ADMIN_USERNAME and
+    CHARGEPILOT_INITIAL_ADMIN_PASSWORD environment variables when no Admin exists.
+    """
+    env_user = (os.getenv("CHARGEPILOT_INITIAL_ADMIN_USERNAME") or "").strip()
+    env_pass = os.getenv("CHARGEPILOT_INITIAL_ADMIN_PASSWORD") or ""
+    if not env_user or not env_pass:
+        return None
+    if has_active_admin(db_path=db_path):
+        return None
+    try:
+        created = bootstrap_initial_admin(env_user, env_pass, db_path=db_path)
+    except (RuntimeError, ValueError, sqlite3.IntegrityError):
+        return None
+
+    log_security_event(
+        "ACCOUNT_CREATED",
+        "ENV:bootstrap",
+        f"Bootstrapped initial Admin account '{created['username']}' from environment configuration.",
+        target_username=created["username"],
+        db_path=db_path,
+    )
+    return created
 
 
 def authenticate_operator(

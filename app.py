@@ -40,9 +40,12 @@ from cache_backend import ping_redis
 from auth import (
     VALID_ROLES,
     authenticate_operator,
+    bootstrap_admin_from_env,
+    bootstrap_initial_admin,
     create_operator,
     get_actor_label,
     get_operator_by_id,
+    has_active_admin,
     is_rate_limited,
     is_safe_redirect_url,
     list_operators,
@@ -106,6 +109,8 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     model_path = app.config["MODEL_PATH"]
 
     init_db(db_path=db_path)
+    if app.config.get("AUTH_ENABLED", True):
+        bootstrap_admin_from_env(db_path=db_path)
 
     if not os.path.exists(model_path):
         train_and_save_model(model_path=model_path)
@@ -166,8 +171,12 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
             )
-        if getattr(g, "current_user", None) or request.path.startswith(
-            ("/login", "/logout", "/admin", "/tickets", "/dashboard", "/actions", "/acn", "/api")
+        if (
+            getattr(g, "current_user", None)
+            or request.path in ("/", "/setup-admin")
+            or request.path.startswith(
+                ("/login", "/logout", "/admin", "/tickets", "/dashboard", "/actions", "/acn", "/api")
+            )
         ):
             response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
             response.headers["Pragma"] = "no-cache"
@@ -189,6 +198,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
 
     @app.errorhandler(CSRFError)
     def _handle_csrf_error(exc):
+        app.logger.warning("CSRF validation failed on %s: %s", request.path, exc.description)
         if (
             request.path.startswith("/api/")
             or request.path == "/acn/predict-kwh"
@@ -271,6 +281,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                         "login.html",
                         error="Too many failed login attempts. Please wait a few minutes and try again.",
                         next_url=next_url,
+                        needs_initial_setup=not has_active_admin(db_path=db_path),
                     ),
                     429,
                 )
@@ -291,12 +302,16 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                         "login.html",
                         error="Invalid username or password.",
                         next_url=next_url,
+                        needs_initial_setup=not has_active_admin(db_path=db_path),
                     ),
                     401,
                 )
 
             reset_failed_attempts(ip_addr, username)
+            preserved_csrf = session.get("csrf_token")
             session.clear()
+            if preserved_csrf:
+                session["csrf_token"] = preserved_csrf
             session.permanent = True
             lifetime_sec = int(app.config["PERMANENT_SESSION_LIFETIME"].total_seconds())
             session["operator_id"] = operator["id"]
@@ -317,7 +332,69 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                 return redirect(next_url)
             return redirect(url_for("dashboard"))
 
-        return render_template("login.html", error=None, next_url=next_url)
+        return render_template(
+            "login.html",
+            error=None,
+            next_url=next_url,
+            needs_initial_setup=not has_active_admin(db_path=db_path),
+        )
+
+    @app.route("/setup-admin", methods=["GET", "POST"])
+    def setup_admin():
+        """
+        One-time initial Administrator bootstrap route.
+        Strictly disabled (403 on POST, redirect on GET) once any Admin exists.
+        """
+        if has_active_admin(db_path=db_path):
+            if request.method == "POST":
+                abort(403)
+            flash("Initial administrator setup is already complete. Please sign in.", "info")
+            return redirect(url_for("login"))
+
+        if request.method == "POST":
+            username = (request.form.get("username") or "").strip()
+            password = request.form.get("password") or ""
+            confirm_password = request.form.get("confirm_password") or ""
+
+            if password != confirm_password:
+                return (
+                    render_template(
+                        "setup_admin.html",
+                        error="Password and confirmation do not match.",
+                        username_value=username,
+                    ),
+                    400,
+                )
+
+            try:
+                created = bootstrap_initial_admin(username, password, db_path=db_path)
+            except RuntimeError:
+                abort(403)
+            except (ValueError, sqlite3.IntegrityError) as exc:
+                return (
+                    render_template(
+                        "setup_admin.html",
+                        error=str(exc),
+                        username_value=username,
+                    ),
+                    400,
+                )
+
+            log_security_event(
+                "ACCOUNT_CREATED",
+                "Setup:first-admin",
+                f"Provisioned initial Admin account '{created['username']}' via one-time setup.",
+                target_username=created["username"],
+                ip_address=request.remote_addr,
+                db_path=db_path,
+            )
+            flash(
+                f"Initial Admin account '{created['username']}' created. Please sign in.",
+                "success",
+            )
+            return redirect(url_for("login"))
+
+        return render_template("setup_admin.html", error=None, username_value="")
 
     @app.route("/logout", methods=["POST"])
     @login_required
