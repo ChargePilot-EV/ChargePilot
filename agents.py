@@ -2,6 +2,8 @@
 
 from typing import Any, Dict, List, Optional
 
+import time
+from milestone4 import record_triage
 from action_engine import determine_and_record_actions
 from audit import log_audit_event
 from charging_optimizer import recommend_charging_plan
@@ -356,6 +358,7 @@ class ChargePilotOrchestrator:
         if ticket.get("diagnostic") is not None and ticket.get("resolution") is not None:
             return ticket
 
+        started = time.perf_counter()
         agent_trace: List[Dict[str, Any]] = []
 
         # Step 1: Audit ticket ingestion
@@ -593,4 +596,5 @@ class ChargePilotOrchestrator:
             db_path=self.db_path,
         )
 
+        record_triage(self.db_path, ticket_id, (time.perf_counter() - started) * 1000)
         return get_ticket_details(ticket_id, db_path=self.db_path)

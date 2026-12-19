@@ -7,6 +7,8 @@ import re
 import secrets
 import sqlite3
 import tempfile
+import driver_tracking as tracking
+import milestone4
 import time
 from typing import Optional
 
@@ -175,7 +177,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             getattr(g, "current_user", None)
             or request.path in ("/", "/setup-admin")
             or request.path.startswith(
-                ("/login", "/logout", "/admin", "/tickets", "/dashboard", "/actions", "/acn", "/api")
+                ("/track", "/feedback", "/confirmation", "/login", "/logout", "/admin", "/tickets", "/dashboard", "/actions", "/acn", "/api")
             )
         ):
             response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
@@ -519,14 +521,8 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
 
     @app.route("/favicon.ico", methods=["GET"])
     def favicon():
-        """Serve a lightweight inline SVG favicon to prevent browser 404s."""
-        svg = (
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-            '<rect width="32" height="32" rx="6" fill="#0b1220"/>'
-            '<rect x="7" y="7" width="18" height="18" rx="4" fill="#06b6d4"/>'
-            "</svg>"
-        )
-        return Response(svg, mimetype="image/svg+xml")
+        """Serve the shared ChargePilot mark."""
+        return app.send_static_file("mark.svg")
 
     @app.route("/healthz", methods=["GET"])
     def healthz():
@@ -631,17 +627,97 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             issue_description=issue_description,
             db_path=db_path,
         )
+        token = tracking.new_code()
+        attempts = request.form.get('attempts', 0, type=int)
+        milestone4.start_tracking(db_path, ticket_id, token, request.form.get('human') == 'yes',
+                                  min(3, max(0, attempts)))
         orchestrator.process_ticket(ticket_id)
+        tracking.remember(session,ticket_id,token)
+        flash("Ticket Submitted. Save your tracking details before leaving this page.", "success")
         return redirect(url_for("confirmation", ticket_id=ticket_id))
 
-    @app.route("/confirmation/<ticket_id>", methods=["GET"])
-    def confirmation(ticket_id: str):
-        """Display ticket submission confirmation and initial AI triage summary."""
-        ticket = get_ticket_details(ticket_id, db_path=db_path)
+    @app.route('/track', methods=['GET','POST'])
+    def track_ticket():
+        if request.method == 'POST':
+            tid = request.form.get('ticket_id','').strip().upper()
+            email = request.form.get('email','').strip()
+            code = request.form.get('code','').strip().upper()
+            if tracking.lookup(db_path,tid,email,code):
+                tracking.remember(session,tid,code)
+                return redirect(url_for('confirmation',ticket_id=tid))
+            flash('Could not verify this ticket. Check the ID, email and private code.', 'warning')
+        return render_template('track.html', recent=tracking.history(db_path,session))
+
+    @app.post('/track/forget')
+    def forget_tickets():
+        for key in ('driver_tickets','recent_support','feedback_key'):
+            session.pop(key,None)
+        flash('Ticket access cleared from this browser. Your tickets remain on file.', 'success')
+        return redirect(url_for('track_ticket'))
+
+    @app.get('/track/<ticket_id>/receipt')
+    def ticket_receipt(ticket_id):
+        owner = tracking.access(db_path,ticket_id,session)
+        if not owner:
+            abort(404)
+        return Response(
+            f"ChargePilot | Private tracking details\nTicket ID: {ticket_id}\n"
+            f"Private tracking code: {owner['code']}\n"
+            "Open Track my ticket and enter your ID, original email and code.\n"
+            "Keep this file private. A replacement code invalidates this one.\n",
+            mimetype="text/plain",
+            headers={"Content-Disposition": f'attachment; filename="{ticket_id}-private.txt"'})
+
+    @app.post('/feedback/<ticket_id>')
+    def driver_feedback(ticket_id):
+        owner = tracking.access(db_path,ticket_id,session)
+        if not owner or not milestone4.feedback(db_path,ticket_id,owner['code'],
+                request.form.get('rating', type=int),request.form.get('outcome')):
+            return render_template('track.html',recent=tracking.history(db_path,session),
+                error='Feedback unavailable or already recorded. Reopen the latest ticket view.'),400
+        flash('Thank you. Your feedback was recorded.', 'success')
+        return redirect(url_for('confirmation', ticket_id=ticket_id))
+
+    @app.route('/confirmation/<ticket_id>')
+    def confirmation(ticket_id):
+        owner = tracking.access(db_path,ticket_id,session)
+        if not owner and not getattr(g,'current_user',None):
+            flash('Enter your ticket details to continue.', 'info')
+            return redirect(url_for('track_ticket'))
+        ticket = get_ticket_details(ticket_id,db_path=db_path)
         if not ticket:
-            flash(f"Ticket {ticket_id} not found.", "warning")
-            return redirect(url_for("index"))
-        return render_template("confirmation.html", ticket=ticket)
+            abort(404)
+        pending = any(a['requires_approval'] and a['approval_status']=='Pending' for a in ticket['actions'])
+        complete = ticket['status'] in ('Resolved','Closed')
+        unaided = (ticket['status']=='In Review' and not ticket['escalated']
+                   and not any(a['requires_approval'] for a in ticket['actions'])
+                   and not any(e['event_type'] in ('STATUS_UPDATED','ACTION_APPROVED','ACTION_REJECTED','DRIVER_REPLY')
+                               for e in ticket['audit_logs']))
+        return render_template('confirmation.html', ticket=ticket, owner=owner,
+            events=tracking.timeline(ticket), complete=complete, pending=pending,
+            confirmable=(complete or unaided) and not pending)
+
+    @app.post('/tickets/<ticket_id>/reply')
+    @roles_required('Admin','Operator')
+    def reply_driver(ticket_id):
+        message = request.form.get('message','').strip()
+        if not 1 <= len(message) <= 1500:
+            flash('Enter a driver response of up to 1,500 characters.','warning')
+        elif tracking.post_reply(db_path,ticket_id,get_actor_label('Operator'),message):
+            flash('Response posted on the driver’s tracking page.','success')
+        else:
+            abort(404)
+        return redirect(url_for('ticket_detail',ticket_id=ticket_id))
+
+    @app.post('/tickets/<ticket_id>/tracking-code')
+    @roles_required('Admin','Operator')
+    def replace_tracking_code(ticket_id):
+        if request.form.get('verified') != 'yes':
+            abort(400)
+        code = tracking.issue(db_path,ticket_id,get_actor_label('Operator'))
+        if not code:
+            abort(404)
+        return render_template('tracking_code.html',ticket_id=ticket_id,code=code)
 
     @app.route("/tickets", methods=["GET"])
     @login_required
@@ -806,7 +882,8 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     @roles_required("Admin", "Operator")
     def change_ticket_status(ticket_id: str):
         """Operator manual status update with audit trail entry."""
-        if not get_ticket_details(ticket_id, db_path=db_path):
+        current_ticket = get_ticket_details(ticket_id, db_path=db_path)
+        if not current_ticket:
             flash(f"Ticket {ticket_id} not found.", "warning")
             return redirect(url_for("ticket_history"))
 
@@ -819,6 +896,10 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             flash("Invalid ticket status.", "danger")
             return redirect(url_for("ticket_detail", ticket_id=ticket_id))
 
+        if new_status in ('Resolved','Closed') and any(
+                a['requires_approval'] and a['approval_status']=='Pending' for a in current_ticket['actions']):
+            flash('Review outstanding approvals before resolving this case.', 'warning')
+            return redirect(url_for('ticket_detail',ticket_id=ticket_id))
         update_ticket_status(ticket_id, new_status, db_path=db_path)
         log_audit_event(
             ticket_id=ticket_id,
@@ -928,6 +1009,11 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             selected_ticket=selected_ticket,
             available_tickets=available_tickets,
         )
+
+    @app.get("/support")
+    @login_required
+    def support():
+        return render_template("support.html", m=milestone4.dashboard(db_path, request.args.get('period', 'all')))
 
     @app.route("/dashboard", methods=["GET"])
     @login_required
@@ -1152,7 +1238,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     @login_required
     def api_metrics():
         """Return live SQLite dashboard metrics as JSON."""
-        return jsonify(get_dashboard_metrics(db_path=db_path))
+        return jsonify(**get_dashboard_metrics(db_path=db_path), support=milestone4.dashboard(db_path, request.args.get('period', 'all')))
 
     @app.route("/api/tickets/<ticket_id>", methods=["GET"])
     @login_required

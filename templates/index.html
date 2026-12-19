@@ -5,16 +5,17 @@
 <div class="row g-4">
   <div class="col-lg-8">
     <div class="mb-3">
-      <h1 class="cp-page-title">EV Driver Support Intake</h1>
+      <h1 class="cp-page-title">Report a charging issue</h1>
       <p class="cp-page-subtitle mb-0">
-        Report a charging, connector, or payment issue. ChargePilot classifies the ticket, cross-checks simulated station telemetry, and routes recommendations through our 5-agent workflow.
+        Enter your charging details so we can check the station, session and payment records.
       </p>
     </div>
 
+    <a class="d-lg-none btn btn-cp-outline mb-3" href="#samples">Try a sample ticket ↓</a>
     <div class="cp-card">
       <div class="cp-card-header d-flex justify-content-between align-items-center">
-        <span>Submit Charging Support Ticket</span>
-        <span class="badge bg-secondary bg-opacity-25 text-info border border-info border-opacity-25 fw-normal">SQLite + ML Triage</span>
+        <span>Ticket details</span>
+        <span class="badge bg-secondary bg-opacity-25 text-info border border-info border-opacity-25 fw-normal">Driver support</span>
       </div>
       <div class="cp-card-body">
         <form method="POST" action="{{ url_for('submit_ticket') }}" novalidate>
@@ -55,9 +56,16 @@
               <textarea class="form-control" id="issue_description" name="issue_description" rows="4"
                         placeholder="Describe what happened at the EV charging station (error messages, kWh delivered, payment status)..." required>{{ form_data.issue_description if form_data else '' }}</textarea>
             </div>
+            <div class="col-12">
+              <label for="attempts" class="form-label">Previous attempts to fix this issue</label>
+              <select id="attempts" name="attempts" class="form-select">
+                {% for n in range(4) %}<option value="{{ n }}" {% if form_data and form_data.attempts == n|string %}selected{% endif %}>{{ n }}{{ '+' if n==3 }}</option>{% endfor %}
+              </select>
+              <label class="mt-3"><input type="checkbox" name="human" value="yes" {% if form_data and form_data.human %}checked{% endif %}> I want to speak to a support agent</label>
+            </div>
             <div class="col-12 d-flex justify-content-end pt-2">
               <button type="submit" class="btn btn-cp-primary px-4 py-2">
-                Submit &amp; Run AI Triage
+                Submit ticket →
               </button>
             </div>
           </div>
@@ -67,29 +75,30 @@
   </div>
 
   <div class="col-lg-4">
+    <div class="guide"><small>HOW IT WORKS</small><h2>From report to resolution</h2><ol><li>Tell us what happened.</li><li>We check the charging records.</li><li>Review the guidance or ask an agent.</li></ol></div>
     <div class="cp-card mb-3">
-      <div class="cp-card-header">Demo Quick-Fill Scenarios</div>
+      <div class="cp-card-header" id="samples">Try a sample ticket</div>
       <div class="cp-card-body d-grid gap-2">
         <p class="small text-secondary mb-2">
-          Populate the form with realistic test fixtures for live academic demonstration:
+          Choose a scenario to fill in the form. You can edit it before submitting.
         </p>
         <button type="button" class="btn btn-cp-outline text-start" data-demo-scenario="scenarioA">
-          <strong class="d-block text-danger">Scenario A: Critical Payment Failure</strong>
-          <span class="small text-secondary">INR 500 captured, 0 kWh, Faulted charger</span>
+          <strong class="d-block text-danger">Payment taken, no charge</strong>
+          <span class="small text-secondary">₹500 paid · 0 kWh delivered</span>
         </button>
         <button type="button" class="btn btn-cp-outline text-start" data-demo-scenario="scenarioB">
-          <strong class="d-block text-warning">Scenario B: Insufficient Evidence</strong>
+          <strong class="d-block text-warning">Missing records</strong>
           <span class="small text-secondary">Unknown charger/session/payment records</span>
         </button>
         <button type="button" class="btn btn-cp-outline text-start" data-demo-scenario="slowCharging">
-          <strong class="d-block text-info">Scenario C: Slow Charging (Thermal)</strong>
-          <span class="small text-secondary">60 kW DC throttled to 12 kW</span>
+          <strong class="d-block text-info">Slow charging</strong>
+          <span class="small text-secondary">60 kW charger slowed to 10 kW</span>
         </button>
       </div>
     </div>
 
-    <div class="cp-card">
-      <div class="cp-card-header">Simulated Reference Fixtures</div>
+    <details class="cp-card">
+      <summary class="cp-card-header">Sample station IDs</summary>
       <div class="cp-card-body small">
         <div class="cp-sim-banner mb-3">
           Note: Diagnostics use local simulated JSON fixtures for OCPP 1.6, session telemetry, and payment records.
@@ -102,7 +111,7 @@
           <li><span class="text-info">CHG-CHN-608</span> / SES-9006 / TXN-5006 <span class="text-secondary">(Energy Mismatch)</span></li>
         </ul>
       </div>
-    </div>
+    </details>
   </div>
 </div>
 {% endblock %}
