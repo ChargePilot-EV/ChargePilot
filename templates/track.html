@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}Track my ticket · ChargePilot{% endblock %}
+{% block content %}
+<h1 class="cp-page-title">Track my ticket</h1>
+<p class="cp-page-subtitle mb-4">Check a decision, read a reply or tell us whether your issue is resolved.</p>
+{% if error %}<div role="alert" class="alert alert-warning">{{ error }}</div>{% endif %}
+<div class="row g-4">
+ <div class="col-lg-6">
+  <form method="post" action="{{ url_for('track_ticket') }}" class="cp-card">
+   <div class="cp-card-header">Find a ticket</div>
+   <div class="cp-card-body">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="form-label" for="tid">Ticket ID</label>
+    <input id="tid" class="form-control mb-3 cp-mono" name="ticket_id" placeholder="CP-YYYYMMDD-XXXXXX" maxlength="60" required>
+    <label class="form-label" for="address">Email used to submit the ticket</label>
+    <input id="address" class="form-control mb-3" name="email" type="email" maxlength="254" required>
+    <label class="form-label" for="pin">Private tracking code</label>
+    <input id="pin" type="password" class="form-control mb-2" name="code" autocomplete="off" maxlength="64" required>
+    <p class="small text-secondary">Use the code on your confirmation page. For a lost code or an older ticket, ask a support operator to verify your identity and issue a new code.</p>
+    <button class="btn btn-cp-primary">Track ticket</button>
+   </div>
+  </form>
+ </div>
+ <div class="col-lg-6">
+  <section class="cp-card">
+   <div class="cp-card-header">Recent tickets</div>
+   <div class="cp-card-body">
+    <p class="small text-secondary">Up to 20 tickets submitted or verified in this browser session.</p>
+    {% for t in recent %}
+    <a class="track-link" href="{{ url_for('confirmation',ticket_id=t.ticket_id) }}">
+      <div><strong>{{ t.category or 'Support request' }}</strong><br><span class="cp-mono">{{ t.ticket_id }}</span><br><small>{{ t.created_at }}</small></div>
+      <span class="track-state">{{ t.status }} →</span>
+    </a>
+    {% else %}<p class="mb-0">No tickets in this session. Enter your details to open a saved ticket.</p>{% endfor %}
+    {% if recent %}
+    <form class="mt-4" action="{{ url_for('forget_tickets') }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <p class="small mb-2">On a shared device? Save your codes before clearing access.</p>
+      <button class="btn btn-cp-outline btn-sm">Clear browser access</button>
+    </form>
+    {% endif %}
+   </div>
+  </section>
+ </div>
+</div>
+{% endblock %}

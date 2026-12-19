@@ -4,12 +4,14 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
   <div>
-    <h1 class="cp-page-title">EV Operations &amp; Triage Dashboard</h1>
-    <p class="cp-page-subtitle mb-0">Live SQLite telemetry, multi-agent escalation queue, and human approval governance.</p>
+    <h1 class="cp-page-title">EV operations</h1>
+    <p class="cp-page-subtitle mb-0">Review ticket volume, approve actions and explore charging data.</p>
   </div>
-  <a href="{{ url_for('index') }}" class="btn btn-cp-primary btn-sm">+ Submit Test Ticket</a>
+
+  <a href="{{ url_for('index') }}" class="btn btn-cp-primary btn-sm d-lg-none">+ New ticket</a>
 </div>
 
+<div class="shortcuts"><a href="#approvals">Approvals</a><a href="#queue">Ticket queue</a><a href="#acn-analytics">Charging data</a><a href="#charging-optimization">Optimization</a></div>
 <!-- KPI Row -->
 <div class="row g-3 mb-2">
   <div class="col-6 col-md-4 col-xl-2">
@@ -50,7 +52,7 @@
   </div>
 </div>
 <p class="small text-secondary mb-4">
-  KPIs reflect live SQLite ticket states (Open/Pending = Open, In Review, Pending Approval; Escalated = current status Escalated; Pending Approvals = tickets with &ge;1 awaiting action; independent counts may overlap).
+  Open tickets include cases under review or awaiting approval. A ticket can appear in multiple counts.
 </p>
 
 <!-- Charts Row -->
@@ -73,7 +75,7 @@
   </div>
 </div>
 
-<!-- Pending Human Approvals -->
+<div id="approvals"></div>
 {% if metrics.pending_approvals %}
 <div class="cp-card mb-4">
   <div class="cp-card-header d-flex justify-content-between align-items-center">
@@ -115,7 +117,7 @@
 </div>
 {% endif %}
 
-<!-- Filterable Ticket Queue -->
+<div id="queue"></div>
 <div class="cp-card mb-4">
   <div class="cp-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
     <span>Ticket Activity &amp; Resolution Queue</span>

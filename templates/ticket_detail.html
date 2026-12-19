@@ -221,6 +221,30 @@
       </div>
     </div>
 
+    {% if can_operate %}
+    <section class="cp-card mb-4">
+      <div class="cp-card-header">Driver communication</div>
+      <div class="cp-card-body">
+        {% for e in ticket.audit_logs if e.event_type=='DRIVER_REPLY' %}
+        <p class="small"><strong>{{ e.created_at }}</strong><br>{{ e.details }}</p>
+        {% endfor %}
+        <form method="post" action="{{ url_for('reply_driver',ticket_id=ticket.ticket_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="reply" class="form-label">Response visible to the driver</label>
+          <textarea id="reply" class="form-control" rows="3" maxlength="1500" required name="message"></textarea>
+          <button class="btn btn-cp-primary my-2">Post response</button>
+        </form>
+        <details class="mt-3"><summary>Issue a replacement tracking code</summary>
+          <form method="post" action="{{ url_for('replace_tracking_code',ticket_id=ticket.ticket_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <p class="small mt-2">For older tickets or lost codes. This immediately revokes the previous code and existing driver sessions for this ticket.</p>
+            <label><input type="checkbox" required name="verified" value="yes"> I verified the driver’s identity separately.</label><br>
+            <button class="btn btn-cp-outline mt-2">Issue new code</button>
+          </form>
+        </details>
+      </div>
+    </section>
+    {% endif %}
     <!-- 5-Agent Execution Trace -->
     {% if ticket.resolution and ticket.resolution.agent_trace %}
     <div class="cp-card mb-4">

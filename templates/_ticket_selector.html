@@ -1,10 +1,15 @@
+<nav class="flow" aria-label="Investigation steps">
+{% for key,label in [('classification','Classification'),('diagnostics','Diagnostics'),('retrieval','Knowledge base'),('actions','Actions')] %}
+<a href="{{ url_for('module_'+key,ticket_id=selected_ticket.ticket_id if selected_ticket else none) }}" {% if request.endpoint=='module_'+key %}aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
+</nav>
 <div class="cp-card mb-4">
   <div class="cp-card-body py-3">
     <div class="row g-3 align-items-center justify-content-between">
       <div class="col-lg-6">
         {% if selected_ticket %}
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-            <span class="small text-secondary text-uppercase">Active Ticket Context:</span>
+            <span class="small text-secondary text-uppercase">Active ticket</span>
             <span class="cp-mono fw-bold text-info fs-6">{{ selected_ticket.ticket_id }}</span>
             <span class="badge badge-{{ (selected_ticket.priority or 'p4')|lower }}">{{ selected_ticket.priority or '-' }}</span>
             <span class="badge {% if selected_ticket.status == 'Escalated' %}badge-status-escalated{% elif selected_ticket.status == 'Pending Approval' %}badge-status-pending{% elif selected_ticket.status in ('Resolved', 'Closed') %}badge-status-resolved{% else %}badge-status-open{% endif %}">
@@ -19,7 +24,7 @@
         {% else %}
           <div class="small fw-semibold text-warning mb-1">No Ticket Selected</div>
           <div class="small text-secondary">
-            Select a persisted ticket from the selector to inspect its ML triage, diagnostics, retrieved SOPs, and agent actions.
+            Choose a ticket to start your review.
           </div>
         {% endif %}
       </div>

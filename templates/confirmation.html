@@ -1,86 +1,98 @@
-{% extends "base.html" %}
-{% block title %}Ticket Submitted {{ ticket.ticket_id }} – ChargePilot{% endblock %}
-
+{% extends 'base.html' %}
+{% block title %}Ticket {{ ticket.ticket_id }} · ChargePilot{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-lg-9">
-    <div class="cp-card">
-      <div class="cp-card-header d-flex justify-content-between align-items-center">
-        <span>Ticket Submitted &amp; Processed</span>
-        <span class="cp-mono text-info fw-bold">{{ ticket.ticket_id }}</span>
-      </div>
-      <div class="cp-card-body">
-        <div class="cp-sim-banner mb-4">
-          Your EV support ticket has been stored in SQLite and analyzed by ChargePilot's ML classifier, simulated multi-source diagnostic engine, and 5-agent workflow.
-        </div>
-
-        <div class="row g-3 mb-4">
-          <div class="col-md-3">
-            <div class="cp-kpi-card">
-              <div class="cp-kpi-label">Ticket ID</div>
-              <div class="cp-mono text-info fw-bold">{{ ticket.ticket_id }}</div>
-            </div>
-          </div>
-          <div class="col-md-3">
-            <div class="cp-kpi-card">
-              <div class="cp-kpi-label">Predicted Category</div>
-              <div class="fw-semibold">{{ ticket.category }}</div>
-              <div class="small text-secondary">Conf: {{ "%.0f"|format(ticket.classification_confidence * 100) }}%</div>
-            </div>
-          </div>
-          <div class="col-md-3">
-            <div class="cp-kpi-card">
-              <div class="cp-kpi-label">Priority</div>
-              <span class="badge badge-{{ ticket.priority|lower }} px-2 py-1">{{ ticket.priority }}</span>
-              <div class="small text-secondary mt-1">{{ ticket.status }}</div>
-            </div>
-          </div>
-          <div class="col-md-3">
-            <div class="cp-kpi-card">
-              <div class="cp-kpi-label">Combined Confidence</div>
-              <div class="fw-bold text-info">{{ "%.2f"|format(ticket.combined_confidence) }}</div>
-              <div class="small text-secondary">Heuristic score</div>
-            </div>
-          </div>
-        </div>
-
-        {% if ticket.diagnostic %}
-        <div class="mb-3">
-          <h6 class="text-uppercase small text-secondary mb-2">Diagnostic Summary (Simulated Sources)</h6>
-          <div class="p-3 rounded border border-secondary border-opacity-25 bg-dark bg-opacity-50 small">
-            {{ ticket.diagnostic.findings_summary }}
-          </div>
-        </div>
-        {% endif %}
-
-        {% if ticket.resolution %}
-        <div class="mb-4">
-          <h6 class="text-uppercase small text-secondary mb-2">Driver Guidance</h6>
-          <div class="p-3 rounded border border-secondary border-opacity-25 bg-dark bg-opacity-50 small">
-            {{ ticket.resolution.driver_instructions }}
-          </div>
-        </div>
-        {% endif %}
-
-        <div class="d-flex flex-wrap gap-2">
-          {% if current_user or not auth_enabled %}
-          <a href="{{ url_for('ticket_detail', ticket_id=ticket.ticket_id) }}" class="btn btn-cp-primary">
-            Inspect Full Agent Trace &amp; Actions
-          </a>
-          <a href="{{ url_for('dashboard') }}" class="btn btn-cp-outline">
-            Open Operator Dashboard
-          </a>
-          {% else %}
-          <a href="{{ url_for('login') }}" class="btn btn-cp-outline">
-            Operator Sign In
-          </a>
-          {% endif %}
-          <a href="{{ url_for('index') }}" class="btn btn-cp-outline">
-            Submit Another Ticket
-          </a>
-        </div>
-      </div>
-    </div>
+{% set outcome = owner.feedback if owner else none %}
+{% set confirmed = complete and outcome=='yes' %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+ <div><h1 class="cp-page-title">{{ ticket.category or 'Support ticket' }}</h1>
+ <div class="cp-mono">{{ ticket.ticket_id }}</div></div>
+ <a href="{{ url_for('track_ticket') }}" class="btn btn-cp-outline">My tickets →</a>
+</div>
+<div class="row g-4">
+<div class="col-lg-7">
+ <div class="track-hero mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-3"><strong class="fs-4">{{ ticket.status }}</strong>
+   <span class="track-state">{{ ticket.priority or 'Unassigned' }}</span></div>
+  <p class="my-2">{{ ticket.issue_description }}</p>
+  <small>Submitted {{ ticket.created_at }}<br>Updated {{ ticket.updated_at }}</small>
+ </div>
+ {% if owner %}
+ <div class="cp-card cp-card-body mb-3">
+  <strong>Save your private tracking code</strong>
+  <code class="tracking-code" id="tracking-code">{{ owner.code }}</code>
+  <p class="small text-secondary mb-0">Keep this code and your ticket ID. Use both with your email under <a href="{{ url_for('track_ticket') }}">Track my ticket</a> to return from another browser.</p>
+  <a class="btn btn-sm btn-cp-outline mt-3" href="{{ url_for('ticket_receipt',ticket_id=ticket.ticket_id) }}">Save tracking details</a>
+ </div>
+ {% endif %}
+ {% for e in ticket.audit_logs|reverse if e.event_type=='DRIVER_REPLY' %}
+ {% if loop.first %}<section class="cp-card cp-card-body mb-3"><strong>Latest operator response</strong>
+ <p class="track-text my-2">{{ e.details }}</p><small>{{ e.created_at }}</small></section>{% endif %}
+ {% endfor %}
+ <section class="cp-card mb-3">
+  <div class="cp-card-header">Driver guidance</div>
+  <div class="cp-card-body">
+   {% if ticket.resolution %}<p class="track-text">{{ ticket.resolution.driver_instructions }}</p>{% else %}<p>Guidance is pending.</p>{% endif %}
+   {% for a in ticket.actions if a.requires_approval %}
+   <div class="track-link"><strong>{{ a.action_label }}</strong><span class="track-state">{{ a.approval_status }}</span></div>
+   {% endfor %}
+   <p class="small text-secondary mt-2">This demo uses simulated charger and payment records. No real refund or charger reset occurs.</p>
+   <details><summary>Diagnostic summary</summary>
+    {% if ticket.diagnostic %}<p class="mt-2">{{ ticket.diagnostic.findings_summary }}</p>{% endif %}
+    <small>Classification confidence {{ '%.0f'|format((ticket.classification_confidence or 0)*100) }}% · Combined score {{ '%.0f'|format((ticket.combined_confidence or 0)*100) }}%</small>
+   </details>
   </div>
+ </section>
+</div>
+<div class="col-lg-5">
+ {% if owner %}
+ <section class="cp-card mb-3">
+  <div class="cp-card-header">{{ 'Resolution confirmed' if confirmed else 'Your feedback' }}</div>
+  <div class="cp-card-body">
+   {% if owner.rating %}<p class="small">Last rating {{ owner.rating }}/5 · {{ {'yes':'Resolved','waiting':'Still waiting','no':'Fix failed','human':'Human help requested'}.get(outcome,'Recorded') }}</p>{% endif %}
+   {% if pending or ticket.status=='Pending Approval' %}<p>Waiting for an operator decision. Come back after review to confirm the outcome.</p>
+   {% elif confirmed %}<p>Thank you. If the problem returns, you can reopen this ticket.</p>
+   {% elif complete %}<p>Support marked this ticket {{ ticket.status|lower }}. Did the fix work?</p>
+   {% elif not confirmable %}<p>Support is reviewing this ticket. You can confirm a fix once the operator resolves it.</p>{% endif %}
+   {% if confirmed %}<details><summary>Reopen ticket</summary>{% endif %}
+   {% if complete or confirmable or outcome not in ('no','human') %}
+   <form action="{{ url_for('driver_feedback',ticket_id=ticket.ticket_id) }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="form-label mt-2" for="rating">How helpful was this response?</label>
+    <select class="form-select mb-3" name="rating" id="rating" required>
+     <option value="">Rate the support</option>
+     {% for n in range(5,0,-1) %}<option value="{{ n }}" {% if owner.rating==n %}selected{% endif %}>{{ n }} / 5</option>{% endfor %}
+    </select>
+    <label class="form-label" for="outcome">Did this solve your issue?</label>
+    <select class="form-select mb-3" id="outcome" name="outcome" required>
+     <option value="">Choose an outcome</option>
+     {% if confirmable and not confirmed %}<option value="yes">Yes, my issue is resolved</option>{% endif %}
+     <option value="no">No, the solution failed{{ ' — reopen ticket' if complete else '' }}</option>
+     <option value="human">I need a person</option>
+     {% if not complete and outcome!='waiting' %}<option value="waiting">Still waiting for a decision</option>{% endif %}
+    </select>
+    <button class="btn btn-cp-primary">{{ 'Reopen ticket' if confirmed else 'Send feedback' }}</button>
+   </form>
+   {% endif %}
+   {% if confirmed %}</details>{% endif %}
+  </div>
+ </section>
+ {% endif %}
+ <section class="cp-card">
+  <div class="cp-card-header d-flex justify-content-between"><span>Ticket timeline</span><a class="small" href="{{ url_for('confirmation',ticket_id=ticket.ticket_id) }}">Refresh</a></div>
+  <ol class="ticket-events">
+   {% for stamp,title,text in events %}
+   <li><strong>{{ title }}</strong>{% if text %}<div class="track-text">{{ text }}</div>{% endif %}<small>{{ stamp }}</small></li>
+   {% endfor %}
+   <li><strong>{{ ticket.status }}{{ ' · Driver confirmed' if confirmed else '' }}</strong><small>Current status</small></li>
+  </ol>
+ </section>
+</div>
+</div>
+<div class="d-flex flex-wrap gap-2 mt-4">
+ {% if current_user or not auth_enabled %}
+ <a href="{{ url_for('ticket_detail',ticket_id=ticket.ticket_id) }}" class="btn btn-cp-outline">Inspect Full Agent Trace &amp; Actions</a>
+ <a href="{{ url_for('dashboard') }}" class="btn btn-cp-outline">Open Operator Dashboard</a>
+ {% else %}<a href="{{ url_for('login') }}" class="btn btn-cp-outline">Operator Sign In</a>{% endif %}
+ <a href="{{ url_for('index') }}" class="btn btn-cp-outline">Submit Another Ticket</a>
 </div>
 {% endblock %}

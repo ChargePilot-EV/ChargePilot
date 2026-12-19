@@ -57,6 +57,33 @@ def init_db(db_path: Optional[str] = None) -> None:
                 updated_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS support_outcomes (
+                ticket_id TEXT PRIMARY KEY REFERENCES tickets(ticket_id) ON DELETE CASCADE,
+                owner_hash TEXT, requested INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0,
+                rating INTEGER CHECK(rating BETWEEN 1 AND 5), feedback TEXT,
+                ai_resolved INTEGER DEFAULT 0, response_ms REAL, resolved_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS service_checks (
+                checked_at TEXT PRIMARY KEY, ok INTEGER CHECK(ok IN (0,1))
+            );
+            CREATE TRIGGER IF NOT EXISTS track_support_close AFTER UPDATE OF status ON tickets
+            WHEN NEW.status != OLD.status
+            BEGIN
+              INSERT OR IGNORE INTO support_outcomes(ticket_id) VALUES(NEW.ticket_id);
+              UPDATE support_outcomes SET resolved_at=CASE
+                WHEN NEW.status NOT IN ('Resolved','Closed') THEN NULL
+                WHEN OLD.status NOT IN ('Resolved','Closed') THEN NEW.updated_at
+                ELSE resolved_at END,
+                ai_resolved=CASE WHEN NEW.status IN ('Resolved','Closed') THEN ai_resolved ELSE 0 END
+              WHERE ticket_id=NEW.ticket_id;
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS reset_driver_confirmation AFTER UPDATE OF status ON tickets
+            WHEN OLD.status IN ('Resolved','Closed') AND NEW.status NOT IN ('Resolved','Closed')
+            BEGIN
+              UPDATE support_outcomes SET feedback='waiting' WHERE ticket_id=NEW.ticket_id AND feedback='yes';
+            END;
+
             CREATE TABLE IF NOT EXISTS diagnostics (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 ticket_id TEXT NOT NULL,

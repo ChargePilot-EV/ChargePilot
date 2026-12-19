@@ -4,103 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1220'/%3E%3Crect x='7' y='7' width='18' height='18' rx='4' fill='%2306b6d4'/%3E%3C/svg%3E">
   <title>{% block title %}ChargePilot – EV Ticket Resolution Agent{% endblock %}</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{ url_for('static',filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="icon" href="{{ url_for('static',filename='mark.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static',filename='css/navigation.css') }}">
 </head>
 <body>
-  <div class="cp-shell">
-    <!-- Left Vertical Sidebar (Fixed on Desktop, Collapsible Drawer on Mobile) -->
-    <aside class="cp-sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="cpSidebar" aria-label="Primary Module Navigation">
-      <div class="cp-sidebar-header">
-        <a class="cp-brand text-decoration-none" href="{{ url_for('index') }}">
-          <span class="cp-brand-dot"></span>
-          <span>ChargePilot <span class="text-secondary fw-normal fs-6">EV AI</span></span>
-        </a>
-        <button type="button" class="btn-close btn-close-white d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#cpSidebar" aria-label="Close navigation"></button>
-      </div>
-
-      <div class="cp-sidebar-section-label">Support Modules</div>
-      <nav class="cp-sidebar-nav">
-        <a class="cp-sidebar-link {% if request.endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
-          <span>Ticket Intake</span>
-        </a>
-
-        {% if current_user or not auth_enabled %}
-        <a class="cp-sidebar-link {% if request.endpoint == 'module_classification' %}active{% endif %}" href="{{ url_for('module_classification', ticket_id=selected_ticket_id) if selected_ticket_id else url_for('module_classification') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-          <span>NLP Classification &amp; Triage</span>
-        </a>
-
-        <a class="cp-sidebar-link {% if request.endpoint == 'module_diagnostics' %}active{% endif %}" href="{{ url_for('module_diagnostics', ticket_id=selected_ticket_id) if selected_ticket_id else url_for('module_diagnostics') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-          <span>Multi-Source Diagnostics</span>
-        </a>
-
-        <a class="cp-sidebar-link {% if request.endpoint == 'module_retrieval' %}active{% endif %}" href="{{ url_for('module_retrieval', ticket_id=selected_ticket_id) if selected_ticket_id else url_for('module_retrieval') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-          <span>Knowledge Base &amp; Retrieval</span>
-        </a>
-
-        <a class="cp-sidebar-link {% if request.endpoint == 'module_actions' %}active{% endif %}" href="{{ url_for('module_actions', ticket_id=selected_ticket_id) if selected_ticket_id else url_for('module_actions') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-          <span>Actions &amp; Escalation</span>
-        </a>
-
-        <a class="cp-sidebar-link {% if request.endpoint == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
-          <span>Operator Dashboard</span>
-        </a>
-        {% endif %}
-      </nav>
-
-      {% if current_user or not auth_enabled %}
-      <div class="cp-sidebar-section-label">Operations</div>
-      <nav class="cp-sidebar-nav">
-        <a class="cp-sidebar-link {% if request.endpoint in ('ticket_history', 'ticket_detail') %}active{% endif %}" href="{{ url_for('ticket_history') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-          <span>Ticket History</span>
-        </a>
-        {% if current_user and current_user.role == 'Admin' %}
-        <a class="cp-sidebar-link {% if request.endpoint == 'admin_users' %}active{% endif %}" href="{{ url_for('admin_users') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Admin Users</span>
-        </a>
-        {% endif %}
-      </nav>
-      {% endif %}
-
-      <div class="cp-sidebar-footer">
-        {% if current_user %}
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-            <div class="small fw-semibold text-light text-truncate">{{ current_user.username }}</div>
-            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 fw-normal">{{ current_user.role }}</span>
-          </div>
-          <form method="POST" action="{{ url_for('logout') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-cp-outline btn-sm w-100">Logout</button>
-          </form>
-        {% elif auth_enabled %}
-          <a class="btn btn-cp-outline btn-sm w-100" href="{{ url_for('login') }}">Operator Login</a>
-        {% endif %}
-      </div>
-    </aside>
-
-    <!-- Main Workspace -->
-    <div class="cp-main-wrap">
-      <header class="cp-mobile-topbar d-flex d-lg-none align-items-center justify-content-between">
-        <a class="cp-brand text-decoration-none" href="{{ url_for('index') }}">
-          <span class="cp-brand-dot"></span>
-          <span>ChargePilot <span class="text-secondary fw-normal fs-6">EV AI</span></span>
-        </a>
-        <button class="btn btn-cp-outline btn-sm" type="button" data-bs-toggle="offcanvas" data-bs-target="#cpSidebar" aria-controls="cpSidebar" aria-label="Toggle navigation menu">
-          Menu
-        </button>
-      </header>
-
-      <main class="container-fluid px-3 px-lg-4 py-4 flex-grow-1" style="max-width: 1440px;">
+{% include '_navigation.html' %}
+  <main class="workspace">
         {% with messages = get_flashed_messages(with_categories=true) %}
           {% if messages %}
             {% for cat, msg in messages %}
@@ -113,20 +25,11 @@
         {% endwith %}
 
         {% block content %}{% endblock %}
-      </main>
-
-      <footer class="cp-footer">
-        <div class="container-fluid px-3 px-lg-4 d-flex flex-wrap justify-content-between align-items-center gap-2" style="max-width: 1440px;">
-          <span>ChargePilot – AI-Powered EV Ticket Resolution Agent (Academic Prototype)</span>
-          <span>Simulated OCPP 1.6, Session &amp; Payment Fixtures · Human-in-the-Loop Governance</span>
-        </div>
-      </footer>
-    </div>
-  </div>
-
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" nonce="{{ csp_nonce }}"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" nonce="{{ csp_nonce }}"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}" nonce="{{ csp_nonce }}"></script>
+  </main>
+  <footer class="cp-footer"><span>ChargePilot &nbsp; / &nbsp; Team B</span><span>Demo environment · Simulated charger and payment records</span></footer>
+  <script src="{{ url_for('static',filename='vendor/bootstrap.bundle.min.js') }}" nonce="{{ csp_nonce }}"></script>
+  {% if request.endpoint=="dashboard" %}<script src="{{ url_for('static',filename='vendor/chart.umd.js') }}" nonce="{{ csp_nonce }}"></script>
+  {% endif %}<script src="{{ url_for('static', filename='js/app.js') }}" nonce="{{ csp_nonce }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -43,7 +43,9 @@ function fillDemoScenario(scenarioKey) {
 document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll("[data-demo-scenario]").forEach(function (btn) {
     btn.addEventListener("click", function () {
+      document.querySelectorAll('[data-demo-scenario]').forEach(item => item.setAttribute('aria-pressed', String(item === btn)));
       fillDemoScenario(btn.getAttribute("data-demo-scenario"));
+      document.getElementById('driver_name').focus();
     });
   });
 });
@@ -58,8 +60,8 @@ function initDashboardCharts(priorityData, categoryData) {
         datasets: [
           {
             data: Object.values(priorityData),
-            backgroundColor: ["#ef4444", "#f59e0b", "#06b6d4", "#64748b"],
-            borderColor: "#111827",
+            backgroundColor: ["#ef4444", "#f59e0b", "#087665", "#64748b"],
+            borderColor: "#ffffff",
             borderWidth: 2
           }
         ]
@@ -70,7 +72,7 @@ function initDashboardCharts(priorityData, categoryData) {
         plugins: {
           legend: {
             position: "bottom",
-            labels: { color: "#cbd5e1", boxWidth: 12, padding: 14 }
+            labels: { color: "#284741", boxWidth: 12, padding: 14 }
           }
         }
       }
@@ -87,7 +89,7 @@ function initDashboardCharts(priorityData, categoryData) {
           {
             label: "Tickets",
             data: Object.values(categoryData),
-            backgroundColor: "#06b6d4",
+            backgroundColor: "#087665",
             borderRadius: 4
           }
         ]
@@ -97,13 +99,13 @@ function initDashboardCharts(priorityData, categoryData) {
         maintainAspectRatio: false,
         scales: {
           x: {
-            ticks: { color: "#94a3b8", font: { size: 11 } },
+            ticks: { color: "#536e68", font: { size: 11 } },
             grid: { display: false }
           },
           y: {
             beginAtZero: true,
-            ticks: { color: "#94a3b8", stepSize: 1 },
-            grid: { color: "#233044" }
+            ticks: { color: "#536e68", stepSize: 1 },
+            grid: { color: "#e2ece7" }
           }
         },
         plugins: {
@@ -128,7 +130,7 @@ function initAcnCharts(energyDist, dailyActivity, hourlyActivity, durationAnalys
           {
             label: "Sessions",
             data: energyOrder.map((k) => energyDist[k] || 0),
-            backgroundColor: "#14b8a6",
+            backgroundColor: "#85b837",
             borderRadius: 4
           }
         ]
@@ -137,8 +139,8 @@ function initAcnCharts(energyDist, dailyActivity, hourlyActivity, durationAnalys
         responsive: true,
         maintainAspectRatio: false,
         scales: {
-          x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: "#94a3b8" }, grid: { color: "#233044" } }
+          x: { ticks: { color: "#536e68" }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: "#536e68" }, grid: { color: "#e2ece7" } }
         },
         plugins: { legend: { display: false } }
       }
@@ -155,8 +157,8 @@ function initAcnCharts(energyDist, dailyActivity, hourlyActivity, durationAnalys
           {
             label: "Total Energy (kWh)",
             data: dailyActivity.map((d) => d.total_kwh),
-            borderColor: "#06b6d4",
-            backgroundColor: "rgba(6, 182, 212, 0.15)",
+            borderColor: "#087665",
+            backgroundColor: "rgba(8, 118, 101, 0.15)",
             fill: true,
             tension: 0.25,
             pointRadius: dailyActivity.length > 60 ? 0 : 2
@@ -167,11 +169,11 @@ function initAcnCharts(energyDist, dailyActivity, hourlyActivity, durationAnalys
         responsive: true,
         maintainAspectRatio: false,
         scales: {
-          x: { ticks: { color: "#94a3b8", font: { size: 11 }, maxTicksLimit: 12 }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: "#94a3b8" }, grid: { color: "#233044" } }
+          x: { ticks: { color: "#536e68", font: { size: 11 }, maxTicksLimit: 12 }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: "#536e68" }, grid: { color: "#e2ece7" } }
         },
         plugins: {
-          legend: { labels: { color: "#cbd5e1" } }
+          legend: { labels: { color: "#284741" } }
         }
       }
     });
@@ -187,7 +189,7 @@ function initAcnCharts(energyDist, dailyActivity, hourlyActivity, durationAnalys
           {
             label: "Sessions (Local Hour)",
             data: hourlyActivity.map((h) => h.sessions),
-            backgroundColor: "#06b6d4",
+            backgroundColor: "#087665",
             borderRadius: 3
           }
         ]
@@ -196,11 +198,11 @@ function initAcnCharts(energyDist, dailyActivity, hourlyActivity, durationAnalys
         responsive: true,
         maintainAspectRatio: false,
         scales: {
-          x: { ticks: { color: "#94a3b8", font: { size: 10 }, maxTicksLimit: 12 }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: "#94a3b8" }, grid: { color: "#233044" } }
+          x: { ticks: { color: "#536e68", font: { size: 10 }, maxTicksLimit: 12 }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: "#536e68" }, grid: { color: "#e2ece7" } }
         },
         plugins: {
-          legend: { labels: { color: "#cbd5e1" } }
+          legend: { labels: { color: "#284741" } }
         }
       }
     });
@@ -217,13 +219,13 @@ function initAcnCharts(energyDist, dailyActivity, hourlyActivity, durationAnalys
           {
             label: "Connection Duration",
             data: labels.map((k) => durationAnalysis.connection_distribution[k] || 0),
-            backgroundColor: "#06b6d4",
+            backgroundColor: "#087665",
             borderRadius: 3
           },
           {
             label: "Active Charging Duration",
             data: labels.map((k) => (durationAnalysis.active_distribution || {})[k] || 0),
-            backgroundColor: "#14b8a6",
+            backgroundColor: "#85b837",
             borderRadius: 3
           }
         ]
@@ -232,11 +234,11 @@ function initAcnCharts(energyDist, dailyActivity, hourlyActivity, durationAnalys
         responsive: true,
         maintainAspectRatio: false,
         scales: {
-          x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: "#94a3b8" }, grid: { color: "#233044" } }
+          x: { ticks: { color: "#536e68" }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: "#536e68" }, grid: { color: "#e2ece7" } }
         },
         plugins: {
-          legend: { labels: { color: "#cbd5e1" } }
+          legend: { labels: { color: "#284741" } }
         }
       }
     });
@@ -257,7 +259,7 @@ function initPhase2Charts(idleDist, hourlyIdle) {
           {
             label: "Sessions",
             data: idleOrder.map((k) => idleDist[k] || 0),
-            backgroundColor: ["#10b981", "#14b8a6", "#06b6d4", "#f59e0b", "#ef4444"],
+            backgroundColor: ["#10b981", "#85b837", "#087665", "#f59e0b", "#ef4444"],
             borderRadius: 4
           }
         ]
@@ -266,8 +268,8 @@ function initPhase2Charts(idleDist, hourlyIdle) {
         responsive: true,
         maintainAspectRatio: false,
         scales: {
-          x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: "#94a3b8" }, grid: { color: "#233044" } }
+          x: { ticks: { color: "#536e68" }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: "#536e68" }, grid: { color: "#e2ece7" } }
         },
         plugins: { legend: { display: false } }
       }
@@ -295,10 +297,10 @@ function initPhase2Charts(idleDist, hourlyIdle) {
         responsive: true,
         maintainAspectRatio: false,
         scales: {
-          x: { ticks: { color: "#94a3b8", font: { size: 10 }, maxTicksLimit: 12 }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: "#94a3b8" }, grid: { color: "#233044" } }
+          x: { ticks: { color: "#536e68", font: { size: 10 }, maxTicksLimit: 12 }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: "#536e68" }, grid: { color: "#e2ece7" } }
         },
-        plugins: { legend: { labels: { color: "#cbd5e1" } } }
+        plugins: { legend: { labels: { color: "#284741" } } }
       }
     });
   }

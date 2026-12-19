@@ -1,0 +1,31 @@
+{% set staff = current_user or not auth_enabled %}
+{% set page = request.endpoint or '' %}
+<header class="mast">
+<nav class="mast-inner" aria-label="Main navigation">
+<a class="wordmark" href="{{ url_for('support' if staff else 'index') }}"><img width="34" height="34" src="{{ url_for('static',filename='mark.svg') }}" alt="">ChargePilot</a>
+<button class="menu-toggle" aria-expanded="false" aria-controls="main-links" type="button">Menu</button>
+<div id="main-links">
+{% if staff %}
+<a href="{{ url_for('support') }}" {% if page=='support' %}aria-current="page"{% endif %}>Analytics</a>
+<a href="{{ url_for('ticket_history') }}" {% if page in ['ticket_history','ticket_detail'] %}aria-current="page"{% endif %}>Tickets</a>
+<details class="navdrop"><summary class="{{ 'selected' if page.startswith('module_') }}">Investigation</summary>
+<div>{% for endpoint,label in [('classification','Classification'),('diagnostics','Diagnostics'),('retrieval','Knowledge base'),('actions','Actions & escalation')] %}
+<a href="{{ url_for('module_'+endpoint,ticket_id=selected_ticket_id or none) }}" {% if page=='module_'+endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}</div></details>
+<a href="{{ url_for('dashboard') }}" {% if page=='dashboard' %}aria-current="page"{% endif %}>EV operations</a>
+{% if current_user %}
+<details class="navdrop account"><summary>{{ current_user.username|truncate(16,true) }}</summary><div>
+<span>{{ current_user.role }}</span>
+{% if current_user.role=='Admin' %}<a href="{{ url_for('admin_users') }}">Manage users</a>{% endif %}
+<form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form>
+</div></details>
+{% endif %}
+{% else %}
+<a href="{{ url_for('login') }}" {% if page=='login' %}aria-current="page"{% endif %}>Operator Login</a>
+{% endif %}
+<a href="{{ url_for('track_ticket') }}" {% if page in ['track_ticket','confirmation'] %}aria-current="page"{% endif %}>Track my ticket</a>
+<a class="create"  href="{{ url_for('index') }}">＋ New ticket</a>
+</div>
+</nav>
+</header>
+<script src="{{ url_for('static',filename='js/navigation.js') }}" nonce="{{ csp_nonce }}"></script>

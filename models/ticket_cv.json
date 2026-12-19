@@ -1,0 +1,7 @@
+{
+  "samples": 225,
+  "accuracy": 90.67,
+  "precision": 90.97,
+  "recall": 90.67,
+  "f1": 90.69
+}

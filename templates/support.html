@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Support analytics · ChargePilot</title>
+<link rel="stylesheet" href="{{ url_for('static',filename='css/support.css') }}">
+  <link rel="icon" href="{{ url_for('static',filename='mark.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static',filename='css/navigation.css') }}">
+</head>
+<body>
+{% macro value(v,unit='') %}{{ (v|string ~ unit) if v is not none else '—' }}{% endmacro %}
+{% include '_navigation.html' %}
+<main id="overview">
+<div class="heading"><div><small>EV SUPPORT &nbsp; / &nbsp; ANALYTICS</small><h1>Service overview</h1></div>
+<div class="tools"><a href="{{ url_for('support', period=m.period) }}">↻ &nbsp;Refresh</a><a class="primary" href="#review">Human review · {{ m.waiting }}</a></div></div>
+<div class="range"><span>Tickets created · UTC</span><div role="group" aria-label="Ticket creation period">
+{% for key,label in [('today','Today'),('7d','7 days'),('30d','30 days'),('all','All time')] %}
+<a href="{{ url_for('support',period=key) }}" {% if m.period==key %}aria-current="true"{% endif %}>{{ label }}</a>
+{% endfor %}</div></div>
+<section class="top">
+<article class="hero">
+<svg class="lines" viewBox="0 0 260 240" aria-hidden="true">{% for i in range(15) %}<path d="M {{ 10+i*7 }} -10 Q 230 60 {{ 120+i*10 }} 140 T 330 {{ 206+i*8 }}" fill="none" stroke="#98e3b0" stroke-width="1"/>{% endfor %}</svg>
+<small>{{ 'ALL TICKETS' if m.period=='all' else 'TICKETS IN PERIOD' }}</small><strong>{{ m.total }}</strong>
+<a href="#review" class="alert">{{ m.waiting }} awaiting human review &nbsp; →</a>
+<div class="pair"><div>AI resolution<strong>{{ value(m.ai_rate,'%') }}</strong><span>{{ m.ai_count }} of {{ m.total }} tickets</span></div><div>Confirmed success<strong>{{ value(m.success,'%') }}</strong><span>{{ m.confirmed_count }} of {{ m.total }} tickets</span></div></div>
+</article>
+<article class="volume">
+<div class="row"><h2>Ticket activity</h2><span>{{ 'Today' if m.period=='today' else 'Last 30 days' if m.period=='30d' else 'Last 7 days' }} · UTC</span></div>
+<div class="legend"><i></i>Received <i></i>Resolved</div>
+<div class="bars" tabindex="0" role="region" aria-label="Daily activity by date">
+{% for d in m.week %}
+<div><svg width="64" height="124" viewBox="0 0 64 124" role="img" aria-label="{{ d.incoming }} received, {{ d.finished }} resolved">
+{% for count in [d.incoming,d.finished] %}{% set h=95*count/m.peak %}
+<rect x="{{ loop.index0*25+9 }}" y="{{ 120-h }}" width="21" height="{{ h }}" fill="{{ '#087665' if loop.first else '#afcf60' }}" rx="4"/>
+<text x="{{ loop.index0*25+19.5 }}" y="{{ 112-h }}" font-size="12" text-anchor="middle" fill="#355552">{{ count }}</text>
+{% endfor %}</svg>{{ d.label }}</div>
+{% endfor %}</div>
+</article></section>
+<section class="stats">
+{% for title,number,unit,note in [
+('Avg. resolution',m.resolution_sec,' s',m.timed|string ~ ' timed resolutions'),
+('AI response',m.latency_ms,' ms',m.measured|string ~ ' triage runs'),
+('Satisfaction',m.csat,' / 5',m.ratings|string ~ (' driver rating' if m.ratings==1 else ' driver ratings')),
+('KB coverage',m.coverage,'%',m.covered ~ ' of ' ~ m.total ~ ' at ≥ 0.20'),
+('Avg. similarity',m.avg_similarity,'%',m.scored ~ ' scored ' ~ ('ticket' if m.scored==1 else 'tickets'))] %}
+<article><h3>{{ title }}</h3><strong>{{ value(number,unit) }}</strong><span>{{ note }}</span></article>
+{% endfor %}</section>
+<article class="monitor">
+<div class="row"><h2>Service monitoring</h2><span>Last 24 hours · UTC</span></div>
+<div class="readings">
+<div><h3>Sampled uptime</h3><strong>{{ value(m.uptime,'%') }}</strong><span>{{ m.passed }} passed · {{ m.failed }} failed</span></div>
+<div><h3>Monitoring coverage</h3><strong>{{ m.monitor_coverage }}%</strong><span>{{ m.probes }} of 1,440 minutes observed</span></div>
+<div><h3>Last readiness check</h3><strong>{{ m.last_probe[11:16] ~ ' UTC' if m.last_probe else 'No samples' }}</strong><span>{{ m.last_probe[:10] if m.last_probe else 'Start the readiness monitor' }}</span></div>
+</div>
+<p>Uptime counts observed minutes only. {{ "{:,}".format(1440 - m.probes) }} minutes had no reading.</p>
+</article>
+<section class="bottom">
+<article id="review"><div class="row"><h2>Human review <b>{{ m.waiting }}</b></h2><a href="{{ url_for('ticket_history') }}">All tickets →</a></div>
+<p>Up to 10 open cases from this period, highest priority first.</p>
+{% for t in m.queue %}
+<a class="case" href="{{ url_for('ticket_detail',ticket_id=t.ticket_id) }}">
+<em class="{{ t.priority }}">{{ t.priority or '—' }}</em>
+<div><strong>{{ t.ticket_id }}</strong><span>{{ t.escalation_reason or 'Operator approval required' }}</span></div>
+<span>{{ t.status }} →</span></a>
+{% else %}<p>No tickets in this period need review.</p>{% endfor %}
+</article>
+<article id="quality"><div class="row"><h2>Classifier quality</h2><small>OFFLINE</small></div>
+{% if m.cv %}<p>5-fold validation · {{ m.cv.samples }} curated tickets</p>
+{% for k,title in [('accuracy','Accuracy'),('precision','Macro precision'),('recall','Macro recall'),('f1','Macro F1')] %}
+<div class="score"><div class="row">{{ title }}<strong>{{ m.cv[k] }}%</strong></div><progress value="{{ m.cv[k] }}" max="100"></progress></div>
+{% endfor %}{% else %}<p>Run python milestone4.py to evaluate the classifier.</p>{% endif %}
+</article></section>
+<footer>ChargePilot &nbsp; / &nbsp; Team B <a href="{{ url_for('export_tickets') }}">Export all tickets ↓</a></footer>
+</main></body></html>
