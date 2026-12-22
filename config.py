@@ -61,6 +61,11 @@ class Config:
     LOGIN_RATE_LIMIT_MAX_ATTEMPTS = int(os.getenv("LOGIN_RATE_LIMIT_MAX_ATTEMPTS", "5"))
     LOGIN_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "300"))
 
+    # JWT REST API (disabled until JWT_SECRET_KEY has 32+ characters)
+    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "")
+    JWT_ACCESS_SECONDS = int(os.getenv("JWT_ACCESS_SECONDS", "900"))
+    JWT_REFRESH_SECONDS = int(os.getenv("JWT_REFRESH_SECONDS", str(7 * 24 * 3600)))
+
     # Phase G: WSGI, Optional Redis, Reverse Proxy, CSP, HSTS & Provider Mode
     WSGI_HOST = os.getenv("WSGI_HOST", "127.0.0.1")
     WSGI_THREADS = int(os.getenv("WSGI_THREADS", "4"))
