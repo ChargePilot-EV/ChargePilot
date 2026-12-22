@@ -285,3 +285,6 @@ ChargePilot was developed as a B.Tech Computer Science & Engineering academic pr
 - Integrate live OCPP 1.6/2.0.1 CSMS WebSocket backends and payment gateway webhooks behind the existing diagnostic interface.
 - Upgrade SOP retrieval from TF-IDF to sentence-embedding vector search.
 - Back login rate limiting and analytics caching with Redis for multi-worker horizontal scaling.
+
+## JWT API
+See [docs/JWT_AUTH.md](docs/JWT_AUTH.md).

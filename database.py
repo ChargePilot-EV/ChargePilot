@@ -184,6 +184,13 @@ def init_db(db_path: Optional[str] = None) -> None:
                 last_login_at TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS jwt_refresh_tokens (
+                jti TEXT PRIMARY KEY,
+                operator_id INTEGER NOT NULL REFERENCES operators(id) ON DELETE CASCADE,
+                expires_at INTEGER NOT NULL,
+                revoked INTEGER NOT NULL DEFAULT 0
+            );
+
             CREATE TABLE IF NOT EXISTS security_audit_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 event_type TEXT NOT NULL,

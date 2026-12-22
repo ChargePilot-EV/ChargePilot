@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 import tempfile
 import driver_tracking as tracking
+import jwt_auth
 import milestone4
 import time
 from typing import Optional
@@ -35,6 +36,7 @@ from acn_ingestion import import_acn_dataset
 from acn_ml import load_kwh_metrics, predict_session_kwh
 from action_engine import process_operator_decision
 from agents import ChargePilotOrchestrator
+from api_v1 import api_v1
 from audit import log_audit_event
 from charging_optimizer import clear_optimizer_cache, recommend_charging_plan
 from classifier import classify_confidence_band
@@ -141,6 +143,10 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                 "ChargePilot is using the default development SECRET_KEY. Set SECRET_KEY in .env before production use."
             )
         _seed_initial_tickets_if_empty(db_path, orchestrator)
+
+    # Bearer-token API: no cookies are used, so CSRF does not apply.
+    csrf.exempt(api_v1)
+    app.register_blueprint(api_v1)
 
     @app.before_request
     def _load_user():
@@ -504,6 +510,8 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
 
         new_state = not bool(target["is_active"])
         updated = set_operator_active(operator_id, new_state, db_path=db_path)
+        if not new_state:
+            jwt_auth.revoke_all(operator_id, db_path)
         event_type = "ACCOUNT_ACTIVATED" if new_state else "ACCOUNT_DEACTIVATED"
         log_security_event(
             event_type,
