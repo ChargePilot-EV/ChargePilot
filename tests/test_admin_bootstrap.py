@@ -261,3 +261,64 @@ def test_csrf_preserved_across_login_for_open_tabs_and_invalidated_on_logout(tmp
     )
     assert post_logout.status_code == 400
 
+
+def test_allow_web_admin_setup_disabled_blocks_takeover(tmp_path):
+    """Verify ALLOW_WEB_ADMIN_SETUP=False disables /setup-admin even when no Admin exists."""
+    db_path = str(tmp_path / "locked_setup.db")
+    app = create_app(
+        {
+            "TESTING": False,
+            "DATABASE_PATH": db_path,
+            "WTF_CSRF_ENABLED": True,
+            "AUTH_ENABLED": True,
+            "ALLOW_WEB_ADMIN_SETUP": False,
+        }
+    )
+    client = app.test_client()
+    assert client.get("/setup-admin").status_code == 403
+    login_html = client.get("/login").get_data(as_text=True)
+    assert "/setup-admin" not in login_html
+    csrf_tok = _extract_csrf(login_html)
+    assert (
+        client.post(
+            "/setup-admin",
+            data={"csrf_token": csrf_tok, "username": "attacker", "password": "Password123!"},
+        ).status_code
+        == 403
+    )
+
+
+def test_demo_seed_acn_sample_is_idempotent(tmp_path):
+    """Verify DEMO_SEED_ACN_SAMPLE=True seeds synthetic ACN data once without duplicating."""
+    from database import get_connection
+
+    db_path = str(tmp_path / "demo_acn.db")
+    create_app(
+        {
+            "TESTING": False,
+            "DATABASE_PATH": db_path,
+            "DEMO_SEED_ACN_SAMPLE": True,
+        }
+    )
+    conn = get_connection(db_path)
+    try:
+        first_count = conn.execute("SELECT COUNT(*) FROM acn_sessions").fetchone()[0]
+    finally:
+        conn.close()
+    assert first_count == 12
+
+    create_app(
+        {
+            "TESTING": False,
+            "DATABASE_PATH": db_path,
+            "DEMO_SEED_ACN_SAMPLE": True,
+        }
+    )
+    conn = get_connection(db_path)
+    try:
+        second_count = conn.execute("SELECT COUNT(*) FROM acn_sessions").fetchone()[0]
+    finally:
+        conn.close()
+    assert second_count == 12
+
+

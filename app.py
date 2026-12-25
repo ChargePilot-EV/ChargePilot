@@ -156,6 +156,11 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                 "ChargePilot is using the default development SECRET_KEY. Set SECRET_KEY in .env before production use."
             )
         _seed_initial_tickets_if_empty(db_path, orchestrator)
+        if app.config.get("DEMO_SEED_ACN_SAMPLE", False):
+            _seed_acn_sample_if_empty(
+                db_path,
+                app.config.get("ACN_SAMPLE_PATH", Config.ACN_SAMPLE_PATH),
+            )
 
     # Bearer-token API: no cookies are used, so CSRF does not apply.
     csrf.exempt(api_v1)
@@ -303,7 +308,10 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                         "login.html",
                         error="Too many failed login attempts. Please wait a few minutes and try again.",
                         next_url=next_url,
-                        needs_initial_setup=not has_active_admin(db_path=db_path),
+                        needs_initial_setup=(
+                            bool(app.config.get("ALLOW_WEB_ADMIN_SETUP", True))
+                            and not has_active_admin(db_path=db_path)
+                        ),
                     ),
                     429,
                 )
@@ -358,15 +366,21 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             "login.html",
             error=None,
             next_url=next_url,
-            needs_initial_setup=not has_active_admin(db_path=db_path),
+            needs_initial_setup=(
+                bool(app.config.get("ALLOW_WEB_ADMIN_SETUP", True))
+                and not has_active_admin(db_path=db_path)
+            ),
         )
 
     @app.route("/setup-admin", methods=["GET", "POST"])
     def setup_admin():
         """
         One-time initial Administrator bootstrap route.
-        Strictly disabled (403 on POST, redirect on GET) once any Admin exists.
+        Strictly disabled (403 on POST, redirect on GET) once any Admin exists,
+        or when ALLOW_WEB_ADMIN_SETUP=0 in production.
         """
+        if not app.config.get("ALLOW_WEB_ADMIN_SETUP", True):
+            abort(403)
         if has_active_admin(db_path=db_path):
             if request.method == "POST":
                 abort(403)
@@ -1367,6 +1381,25 @@ def _seed_initial_tickets_if_empty(
     for driver_name, email, charger_id, session_id, tx_id, desc in samples:
         tid = create_ticket(driver_name, email, charger_id, session_id, tx_id, desc, db_path=db_path)
         orchestrator.process_ticket(tid)
+
+
+def _seed_acn_sample_if_empty(db_path: str, sample_path: str) -> None:
+    """Populate synthetic ACN sample sessions on a fresh DB when DEMO_SEED_ACN_SAMPLE=1."""
+    if not sample_path or not os.path.exists(sample_path):
+        return
+    conn = get_connection(db_path)
+    try:
+        cnt = conn.execute("SELECT COUNT(*) FROM acn_sessions").fetchone()[0]
+    finally:
+        conn.close()
+    if int(cnt) > 0:
+        return
+    import_acn_dataset(
+        file_path=sample_path,
+        dataset_name="SYNTHETIC SAMPLE DATA (ACN-Data Schema Compatible)",
+        is_synthetic_sample=True,
+        db_path=db_path,
+    )
 
 
 if __name__ == "__main__":

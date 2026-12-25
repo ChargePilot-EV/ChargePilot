@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: chargepilot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: waitress-serve --host=0.0.0.0 --port=$PORT --threads=4 wsgi:application
+    healthCheckPath: /healthz
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: FLASK_DEBUG
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_PATH
+        value: /tmp/chargepilot.db
+      - key: TRUST_PROXY_COUNT
+        value: "1"
+      - key: SESSION_COOKIE_SECURE
+        value: "1"
+      - key: HSTS_ENABLED
+        value: "1"
+      - key: AUTH_ENABLED
+        value: "1"
+      - key: WTF_CSRF_ENABLED
+        value: "1"
+      - key: ALLOW_WEB_ADMIN_SETUP
+        value: "0"
+      - key: DEMO_SEED_ACN_SAMPLE
+        value: "1"
+      - key: JIRA_ENABLED
+        value: "0"
+      - key: CHARGEPILOT_INITIAL_ADMIN_USERNAME
+        sync: false
+      - key: CHARGEPILOT_INITIAL_ADMIN_PASSWORD
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
