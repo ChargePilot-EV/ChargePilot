@@ -75,6 +75,8 @@ class Config:
     CSP_ENABLED = os.getenv("CSP_ENABLED", "1") == "1"
     HSTS_ENABLED = os.getenv("HSTS_ENABLED", "0") == "1"
     PRODUCTION_STRICT = os.getenv("FLASK_ENV", "").strip().lower() == "production" or os.getenv("PRODUCTION_STRICT", "0") == "1"
+    ALLOW_WEB_ADMIN_SETUP = os.getenv("ALLOW_WEB_ADMIN_SETUP", "1") == "1"
+    DEMO_SEED_ACN_SAMPLE = os.getenv("DEMO_SEED_ACN_SAMPLE", "0") == "1"
     DIAGNOSTIC_PROVIDER_MODE = (os.getenv("DIAGNOSTIC_PROVIDER_MODE") or "simulated").strip().lower()
     JIRA_ENABLED = os.getenv("JIRA_ENABLED", "0") == "1"
     JIRA_SITE_URL = (
