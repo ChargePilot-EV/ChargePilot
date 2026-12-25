@@ -156,6 +156,7 @@
       <thead>
         <tr>
           <th>Ticket ID</th>
+          <th>Jira</th>
           <th>Driver</th>
           <th>Charger</th>
           <th>Category</th>
@@ -169,6 +170,15 @@
         {% for t in tickets %}
         <tr>
           <td class="cp-mono text-info">{{ t.ticket_id }}</td>
+          <td>
+            {% if t.jira_issue_key %}
+            <a href="{{ config['JIRA_SITE_URL'] }}/browse/{{ t.jira_issue_key }}" target="_blank" rel="noopener noreferrer">{{ t.jira_issue_key }}</a>
+            {% elif t.escalated and t.jira_sync_status == 'failed' %}<span class="text-warning">Sync failed</span>
+            {% elif t.escalated and t.jira_sync_status == 'creating' %}<span class="text-info">Creating</span>
+            {% elif t.escalated and not config['JIRA_ENABLED'] %}<span class="text-secondary">Disabled</span>
+            {% elif t.escalated %}<span class="text-secondary">Not linked</span>
+            {% else %}<span class="text-secondary">—</span>{% endif %}
+          </td>
           <td>{{ t.driver_name }}</td>
           <td class="cp-mono">{{ t.charger_id }}</td>
           <td>{{ t.category }}</td>
@@ -185,7 +195,7 @@
         </tr>
         {% else %}
         <tr>
-          <td colspan="8" class="text-center text-secondary py-4">No tickets match the selected filters.</td>
+          <td colspan="9" class="text-center text-secondary py-4">No tickets match the selected filters.</td>
         </tr>
         {% endfor %}
       </tbody>

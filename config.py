@@ -76,6 +76,18 @@ class Config:
     HSTS_ENABLED = os.getenv("HSTS_ENABLED", "0") == "1"
     PRODUCTION_STRICT = os.getenv("FLASK_ENV", "").strip().lower() == "production" or os.getenv("PRODUCTION_STRICT", "0") == "1"
     DIAGNOSTIC_PROVIDER_MODE = (os.getenv("DIAGNOSTIC_PROVIDER_MODE") or "simulated").strip().lower()
+    JIRA_ENABLED = os.getenv("JIRA_ENABLED", "0") == "1"
+    JIRA_SITE_URL = (
+        os.getenv("JIRA_SITE_URL", "https://snehapriyachavan.atlassian.net")
+        .strip()
+        .rstrip("/")
+    )
+    JIRA_PROJECT_KEY = os.getenv("JIRA_PROJECT_KEY", "CHAR").strip()
+    JIRA_EMAIL = (os.getenv("JIRA_EMAIL") or "").strip()
+    JIRA_API_TOKEN = os.getenv("JIRA_API_TOKEN") or ""
+    JIRA_CLOUD_ID = (os.getenv("JIRA_CLOUD_ID") or "").strip()
+    JIRA_ISSUE_TYPE = (os.getenv("JIRA_ISSUE_TYPE") or "Task").strip()
+    JIRA_TIMEOUT_SECONDS = float(os.getenv("JIRA_TIMEOUT_SECONDS", "10"))
 
     CATEGORIES = [
         "Payment Failure",

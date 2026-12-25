@@ -10,12 +10,16 @@ from charging_optimizer import recommend_charging_plan
 from classifier import TicketClassifier
 from config import Config
 from database import (
+    claim_jira_issue_sync,
     get_ticket_details,
+    mark_jira_issue_sync_failed,
     save_diagnostics,
+    save_jira_issue,
     save_resolution,
     update_ticket_analysis,
 )
 from diagnostics import run_multi_source_diagnostics
+from integrations.jira_services import JiraClient, JiraIntegrationError
 from resolution import generate_structured_resolution
 from retrieval import KnowledgeBaseRetriever
 from severity import assign_priority
@@ -334,11 +338,17 @@ class ChargePilotOrchestrator:
         ocpp_path: Optional[str] = None,
         sessions_path: Optional[str] = None,
         payments_path: Optional[str] = None,
+        jira_client: Optional[JiraClient] = None,
+        jira_enabled: Optional[bool] = None,
     ) -> None:
         self.db_path = db_path
         self.ocpp_path = ocpp_path
         self.sessions_path = sessions_path
         self.payments_path = payments_path
+        self.jira_client = jira_client or JiraClient.from_config()
+        self.jira_enabled = (
+            Config.JIRA_ENABLED if jira_enabled is None else bool(jira_enabled)
+        )
 
         self.classifier = classifier or TicketClassifier()
         self.retriever = retriever or KnowledgeBaseRetriever()
@@ -356,7 +366,8 @@ class ChargePilotOrchestrator:
         if not ticket:
             raise ValueError(f"Ticket '{ticket_id}' not found in database.")
         if ticket.get("diagnostic") is not None and ticket.get("resolution") is not None:
-            return ticket
+            self._sync_jira_issue(ticket)
+            return get_ticket_details(ticket_id, db_path=self.db_path)
 
         started = time.perf_counter()
         agent_trace: List[Dict[str, Any]] = []
@@ -597,4 +608,50 @@ class ChargePilotOrchestrator:
         )
 
         record_triage(self.db_path, ticket_id, (time.perf_counter() - started) * 1000)
+        completed_ticket = get_ticket_details(ticket_id, db_path=self.db_path)
+        self._sync_jira_issue(completed_ticket)
         return get_ticket_details(ticket_id, db_path=self.db_path)
+
+    def _sync_jira_issue(self, ticket: Optional[Dict[str, Any]]) -> None:
+        if (
+            not self.jira_enabled
+            or not ticket
+            or not ticket.get("escalated")
+            or ticket.get("jira_issue_id")
+            or ticket.get("jira_issue_key")
+        ):
+            return
+        ticket_id = ticket["ticket_id"]
+        if not claim_jira_issue_sync(ticket_id, db_path=self.db_path):
+            return
+        try:
+            issue = self.jira_client.find_or_create_issue(ticket)
+            saved_issue = save_jira_issue(
+                ticket_id=ticket_id,
+                issue_id=issue["id"],
+                issue_key=issue["key"],
+                db_path=self.db_path,
+            )
+            event_type = (
+                "JIRA_ISSUE_REUSED" if issue.get("reused") else "JIRA_ISSUE_CREATED"
+            )
+            log_audit_event(
+                ticket_id=ticket_id,
+                event_type=event_type,
+                actor="JiraIntegration",
+                details=f"Jira issue {saved_issue['key']} linked to this ticket.",
+                metadata={
+                    "jira_issue_id": saved_issue["id"],
+                    "jira_issue_key": saved_issue["key"],
+                },
+                db_path=self.db_path,
+            )
+        except JiraIntegrationError as exc:
+            mark_jira_issue_sync_failed(ticket_id, db_path=self.db_path)
+            log_audit_event(
+                ticket_id=ticket_id,
+                event_type="JIRA_ISSUE_FAILED",
+                actor="JiraIntegration",
+                details=str(exc),
+                db_path=self.db_path,
+            )
