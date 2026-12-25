@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 import tempfile
 import driver_tracking as tracking
+import jwt_auth
 import milestone4
 import time
 from typing import Optional
@@ -35,6 +36,7 @@ from acn_ingestion import import_acn_dataset
 from acn_ml import load_kwh_metrics, predict_session_kwh
 from action_engine import process_operator_decision
 from agents import ChargePilotOrchestrator
+from api_v1 import api_v1
 from audit import log_audit_event
 from charging_optimizer import clear_optimizer_cache, recommend_charging_plan
 from classifier import classify_confidence_band
@@ -63,6 +65,7 @@ from auth import (
 )
 from classifier import TicketClassifier, train_and_save_model, validate_issue_description
 from config import Config
+from integrations.jira_services import JiraClient
 from database import (
     create_ticket,
     get_connection,
@@ -124,6 +127,18 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         ocpp_path=app.config.get("OCPP_LOGS_PATH", Config.OCPP_LOGS_PATH),
         sessions_path=app.config.get("SESSIONS_PATH", Config.SESSIONS_PATH),
         payments_path=app.config.get("PAYMENTS_PATH", Config.PAYMENTS_PATH),
+        jira_client=JiraClient(
+            site_url=app.config.get("JIRA_SITE_URL", Config.JIRA_SITE_URL),
+            project_key=app.config.get("JIRA_PROJECT_KEY", Config.JIRA_PROJECT_KEY),
+            email=app.config.get("JIRA_EMAIL", Config.JIRA_EMAIL),
+            api_token=app.config.get("JIRA_API_TOKEN", Config.JIRA_API_TOKEN),
+            cloud_id=app.config.get("JIRA_CLOUD_ID", Config.JIRA_CLOUD_ID),
+            issue_type=app.config.get("JIRA_ISSUE_TYPE", Config.JIRA_ISSUE_TYPE),
+            timeout=app.config.get(
+                "JIRA_TIMEOUT_SECONDS", Config.JIRA_TIMEOUT_SECONDS
+            ),
+        ),
+        jira_enabled=app.config.get("JIRA_ENABLED", Config.JIRA_ENABLED),
     )
 
     if not app.config.get("TESTING", False):
@@ -141,6 +156,10 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                 "ChargePilot is using the default development SECRET_KEY. Set SECRET_KEY in .env before production use."
             )
         _seed_initial_tickets_if_empty(db_path, orchestrator)
+
+    # Bearer-token API: no cookies are used, so CSRF does not apply.
+    csrf.exempt(api_v1)
+    app.register_blueprint(api_v1)
 
     @app.before_request
     def _load_user():
@@ -504,6 +523,8 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
 
         new_state = not bool(target["is_active"])
         updated = set_operator_active(operator_id, new_state, db_path=db_path)
+        if not new_state:
+            jwt_auth.revoke_all(operator_id, db_path)
         event_type = "ACCOUNT_ACTIVATED" if new_state else "ACCOUNT_DEACTIVATED"
         log_security_event(
             event_type,
@@ -842,6 +863,37 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             ticket=ticket,
             classification_routing=routing_info,
         )
+
+    @app.post("/tickets/<ticket_id>/jira-sync")
+    @roles_required("Admin", "Operator")
+    def retry_jira_sync(ticket_id: str):
+        """Retry Jira creation for an escalated ticket after its integration is fixed."""
+        ticket = get_ticket_details(ticket_id, db_path=db_path)
+        if not ticket:
+            flash(f"Ticket {ticket_id} not found.", "warning")
+        elif not ticket.get("escalated"):
+            flash("Jira sync is only available for escalated tickets.", "warning")
+        elif ticket.get("jira_issue_key"):
+            flash(f"Jira issue {ticket['jira_issue_key']} is already linked.", "info")
+        elif not app.config.get("JIRA_ENABLED", False):
+            flash("Jira integration is disabled. Enable it in .env and restart the app.", "warning")
+        else:
+            updated = orchestrator.process_ticket(ticket_id)
+            if updated.get("jira_issue_key"):
+                flash(f"Jira issue {updated['jira_issue_key']} linked successfully.", "success")
+            elif updated.get("jira_sync_status") == "failed":
+                jira_failure = next(
+                    (
+                        event["details"]
+                        for event in reversed(updated.get("audit_logs") or [])
+                        if event.get("event_type") == "JIRA_ISSUE_FAILED"
+                    ),
+                    "See the ticket audit trail for details.",
+                )
+                flash(f"Jira sync failed: {jira_failure}", "danger")
+            else:
+                flash("Jira sync is already in progress.", "info")
+        return redirect(url_for("ticket_detail", ticket_id=ticket_id))
 
     @app.route("/actions/<int:action_id>/decision", methods=["POST"])
     @roles_required("Admin", "Operator")

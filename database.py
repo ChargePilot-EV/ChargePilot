@@ -53,6 +53,10 @@ def init_db(db_path: Optional[str] = None) -> None:
                 resolution_completeness REAL,
                 escalated INTEGER NOT NULL DEFAULT 0,
                 escalation_reason TEXT,
+                jira_issue_id TEXT,
+                jira_issue_key TEXT,
+                jira_sync_status TEXT,
+                jira_sync_started_at TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -184,6 +188,13 @@ def init_db(db_path: Optional[str] = None) -> None:
                 last_login_at TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS jwt_refresh_tokens (
+                jti TEXT PRIMARY KEY,
+                operator_id INTEGER NOT NULL REFERENCES operators(id) ON DELETE CASCADE,
+                expires_at INTEGER NOT NULL,
+                revoked INTEGER NOT NULL DEFAULT 0
+            );
+
             CREATE TABLE IF NOT EXISTS security_audit_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 event_type TEXT NOT NULL,
@@ -201,6 +212,17 @@ def init_db(db_path: Optional[str] = None) -> None:
         }
         if "user_id" not in cols:
             conn.execute("ALTER TABLE acn_sessions ADD COLUMN user_id TEXT")
+        ticket_cols = {
+            r[1] for r in conn.execute("PRAGMA table_info(tickets)").fetchall()
+        }
+        for column, column_type in (
+            ("jira_issue_id", "TEXT"),
+            ("jira_issue_key", "TEXT"),
+            ("jira_sync_status", "TEXT"),
+            ("jira_sync_started_at", "TEXT"),
+        ):
+            if column not in ticket_cols:
+                conn.execute(f"ALTER TABLE tickets ADD COLUMN {column} {column_type}")
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_acn_sessions_import_id ON acn_sessions(import_id)"
         )
@@ -333,6 +355,100 @@ def update_ticket_analysis(
                 now,
                 ticket_id,
             ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def claim_jira_issue_sync(
+    ticket_id: str,
+    db_path: Optional[str] = None,
+    stale_after_seconds: int = 60,
+) -> bool:
+    """Claim a Jira sync attempt, allowing recovery of claims left by a crashed process."""
+    now = datetime.now(timezone.utc)
+    started_at = now.strftime("%Y-%m-%d %H:%M:%S UTC")
+    stale_before = (now - timedelta(seconds=stale_after_seconds)).strftime(
+        "%Y-%m-%d %H:%M:%S UTC"
+    )
+    conn = get_connection(db_path)
+    try:
+        cur = conn.execute(
+            """
+            UPDATE tickets
+            SET jira_sync_status = 'creating', jira_sync_started_at = ?
+            WHERE ticket_id = ?
+              AND jira_issue_id IS NULL
+              AND jira_issue_key IS NULL
+              AND (
+                    jira_sync_status IS NULL
+                    OR jira_sync_status = 'failed'
+                    OR (
+                        jira_sync_status = 'creating'
+                        AND jira_sync_started_at < ?
+                    )
+              )
+            """,
+            (started_at, ticket_id, stale_before),
+        )
+        conn.commit()
+        return cur.rowcount == 1
+    finally:
+        conn.close()
+
+
+def save_jira_issue(
+    ticket_id: str,
+    issue_id: str,
+    issue_key: str,
+    db_path: Optional[str] = None,
+) -> Dict[str, str]:
+    """Persist a Jira reference once and return the canonical stored reference."""
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            """
+            UPDATE tickets
+            SET jira_issue_id = ?, jira_issue_key = ?,
+                jira_sync_status = 'created', jira_sync_started_at = NULL
+            WHERE ticket_id = ?
+              AND jira_issue_id IS NULL
+              AND jira_issue_key IS NULL
+            """,
+            (str(issue_id), str(issue_key), ticket_id),
+        )
+        row = conn.execute(
+            "SELECT jira_issue_id, jira_issue_key FROM tickets WHERE ticket_id = ?",
+            (ticket_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError(f"Ticket '{ticket_id}' not found in database.")
+        conn.commit()
+        return {
+            "id": str(row["jira_issue_id"]),
+            "key": str(row["jira_issue_key"]),
+        }
+    finally:
+        conn.close()
+
+
+def mark_jira_issue_sync_failed(
+    ticket_id: str, db_path: Optional[str] = None
+) -> None:
+    """Release a failed Jira sync claim so a later ticket-processing call can retry."""
+    conn = get_connection(db_path)
+    try:
+        conn.execute(
+            """
+            UPDATE tickets
+            SET jira_sync_status = 'failed', jira_sync_started_at = NULL
+            WHERE ticket_id = ?
+              AND jira_sync_status = 'creating'
+              AND jira_issue_id IS NULL
+              AND jira_issue_key IS NULL
+            """,
+            (ticket_id,),
         )
         conn.commit()
     finally:

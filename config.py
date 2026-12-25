@@ -61,6 +61,11 @@ class Config:
     LOGIN_RATE_LIMIT_MAX_ATTEMPTS = int(os.getenv("LOGIN_RATE_LIMIT_MAX_ATTEMPTS", "5"))
     LOGIN_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "300"))
 
+    # JWT REST API (disabled until JWT_SECRET_KEY has 32+ characters)
+    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "")
+    JWT_ACCESS_SECONDS = int(os.getenv("JWT_ACCESS_SECONDS", "900"))
+    JWT_REFRESH_SECONDS = int(os.getenv("JWT_REFRESH_SECONDS", str(7 * 24 * 3600)))
+
     # Phase G: WSGI, Optional Redis, Reverse Proxy, CSP, HSTS & Provider Mode
     WSGI_HOST = os.getenv("WSGI_HOST", "127.0.0.1")
     WSGI_THREADS = int(os.getenv("WSGI_THREADS", "4"))
@@ -71,6 +76,18 @@ class Config:
     HSTS_ENABLED = os.getenv("HSTS_ENABLED", "0") == "1"
     PRODUCTION_STRICT = os.getenv("FLASK_ENV", "").strip().lower() == "production" or os.getenv("PRODUCTION_STRICT", "0") == "1"
     DIAGNOSTIC_PROVIDER_MODE = (os.getenv("DIAGNOSTIC_PROVIDER_MODE") or "simulated").strip().lower()
+    JIRA_ENABLED = os.getenv("JIRA_ENABLED", "0") == "1"
+    JIRA_SITE_URL = (
+        os.getenv("JIRA_SITE_URL", "https://snehapriyachavan.atlassian.net")
+        .strip()
+        .rstrip("/")
+    )
+    JIRA_PROJECT_KEY = os.getenv("JIRA_PROJECT_KEY", "CHAR").strip()
+    JIRA_EMAIL = (os.getenv("JIRA_EMAIL") or "").strip()
+    JIRA_API_TOKEN = os.getenv("JIRA_API_TOKEN") or ""
+    JIRA_CLOUD_ID = (os.getenv("JIRA_CLOUD_ID") or "").strip()
+    JIRA_ISSUE_TYPE = (os.getenv("JIRA_ISSUE_TYPE") or "Task").strip()
+    JIRA_TIMEOUT_SECONDS = float(os.getenv("JIRA_TIMEOUT_SECONDS", "10"))
 
     CATEGORIES = [
         "Payment Failure",

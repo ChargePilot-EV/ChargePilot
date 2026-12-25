@@ -26,6 +26,34 @@
   <strong>Human Escalation Active:</strong> {{ ticket.escalation_reason }}
 </div>
 {% endif %}
+{% if ticket.escalated or ticket.jira_issue_key %}
+<div class="alert {% if ticket.jira_issue_key %}alert-info{% elif ticket.jira_sync_status == 'failed' %}alert-warning{% else %}alert-secondary{% endif %} py-2 px-3 small mb-4">
+  <strong>Jira escalation:</strong>
+  {% if ticket.jira_issue_key %}
+  <a href="{{ config['JIRA_SITE_URL'] }}/browse/{{ ticket.jira_issue_key }}" target="_blank" rel="noopener noreferrer">
+    {{ ticket.jira_issue_key }}
+  </a>
+  {% elif ticket.jira_sync_status == 'failed' %}
+  <span>Jira issue creation failed.</span>
+  {% set jira_failure = ticket.audit_logs|selectattr('event_type', 'equalto', 'JIRA_ISSUE_FAILED')|list|last %}
+  {% if jira_failure %}
+  <span>Jira response: {{ jira_failure.details }}</span>
+  {% endif %}
+  {% elif ticket.jira_sync_status == 'creating' %}
+  Jira issue creation is in progress.
+  {% elif not config['JIRA_ENABLED'] %}
+  Human escalation is active, but Jira integration is disabled.
+  {% else %}
+  Human escalation is active, but no Jira issue is linked yet.
+  {% endif %}
+</div>
+{% endif %}
+{% if ticket.escalated and not ticket.jira_issue_key and can_operate and config['JIRA_ENABLED'] %}
+<form method="post" action="{{ url_for('retry_jira_sync', ticket_id=ticket.ticket_id) }}" class="mb-4">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="btn btn-cp-outline btn-sm">Retry Jira sync</button>
+</form>
+{% endif %}
 
 <div class="row g-4">
   <div class="col-lg-7">

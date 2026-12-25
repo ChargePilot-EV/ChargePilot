@@ -24,6 +24,7 @@ SeverityEngine (P1–P4 deterministic rules + uncertainty guard)
    └── 5. EscalationAgent (threshold 0.55 + safety/evidence guards)
    │
    ├──► ActionEngine (Pending human approval for refund / OCPP soft reset)
+   ├──► Jira REST integration (opt-in; escalated tickets only, issue reference persisted locally)
    └──► OptimizationAgent (Advisory charging plan logged to audit_logs)
 
 Operator Dashboard (/dashboard, /tickets, /admin/users)
@@ -36,9 +37,10 @@ Operator Dashboard (/dashboard, /tickets, /admin/users)
 ## 2. Core Modules
 - `app.py`: Flask application factory (`create_app`), routes, CSRF, CSP nonces, security headers, `/healthz`, `/readyz`.
 - `auth.py`: Operator authentication, Werkzeug hashing, rate limiting (in-memory or Redis), RBAC decorators (`@login_required`, `@roles_required`), and `security_audit_logs`.
-- `database.py`: SQLite schema (`tickets`, `diagnostics`, `resolutions`, `actions`, `audit_logs`, `acn_dataset_imports`, `acn_sessions`, `operators`, `security_audit_logs`) and parameterized queries.
+- `database.py`: SQLite schema (`tickets`, `diagnostics`, `resolutions`, `actions`, `audit_logs`, `acn_dataset_imports`, `acn_sessions`, `operators`, `security_audit_logs`) and parameterized queries. Ticket rows include the linked Jira issue ID/key and sync state.
 - `classifier.py` & `severity.py`: 9-class TF-IDF + LogisticRegression classifier (`225` training rows, `25` per class) with uncertainty flags (`confidence_margin`, `is_uncertain`) and deterministic P1–P4 triage.
 - `diagnostics.py`, `retrieval.py`, `resolution.py`, `action_engine.py`, `audit.py`: Simulated 3-source diagnostics with cross-source ID validation, TF-IDF SOP retrieval, structured resolution generation, order-independent human approvals, and immutable audit trail.
 - `acn_ingestion.py`, `acn_analytics.py`, `acn_idle_analytics.py`, `acn_ml.py`: Real Caltech ACN-Data (`is_synthetic_sample = 0`) ingestion, timezone-aware analytics, IQR outlier detection, idle-time breakdown, and dual-model `kWhDelivered` prediction (`ExtraTreesRegressor` generalization + `LinearRegression` returning-user).
 - `charging_optimizer.py`: Deterministic, weighted multi-criteria station & time-window scoring engine (`live_availability_verified = False`).
 - `integrations/interfaces.py`: `Protocol` interfaces for future CSMS/OCPP and payment providers.
+- `integrations/jira_services.py`: Scoped-token Jira Cloud REST client for idempotent issue creation from escalated ticket, diagnostic, resolution, and escalation data.
